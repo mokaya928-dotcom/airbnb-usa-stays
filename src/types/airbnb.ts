@@ -129,11 +129,49 @@ export interface SleepingRoomCard {
   subtitle?: string;
 }
 
+export interface CategoryRatingItem {
+  label: string;
+  rating: string;
+  percentage: number;
+}
+
+export interface ReviewTagSummary {
+  name: string;
+  count: number;
+  summary: string;
+}
+
+export interface AmenityGroup {
+  title: string;
+  items: { title: string; subtitle?: string; available: boolean }[];
+}
+
+export interface PropertyRuleItem {
+  title: string;
+  description?: string;
+}
+
+export interface HostProfileDetails {
+  name: string;
+  avatar?: string;
+  isSuperhost: boolean;
+  isVerified: boolean;
+  yearsHosting: number;
+  reviewCount?: number;
+  ratingAverage?: number;
+  responseRateText?: string;
+  responseTimeText?: string;
+  about?: string;
+  highlights?: string[];
+}
+
 export interface RoomDetail extends ListingItem {
   sectionId: string;
   sectionHeading: string;
   fullTitle: string;
   locationLabel: string;
+  locationName?: string;
+  locationSummary?: string;
   city: string;
   country: string;
   propertyType: string;
@@ -147,10 +185,17 @@ export interface RoomDetail extends ListingItem {
   hostColor: string;
   hostAvatar?: string;
   hostYears: number;
+  hostProfile?: HostProfileDetails;
   isSuperhost: boolean;
   photos: string[];
   photoTour?: PhotoTourRoom[];
   sleepingRooms?: SleepingRoomCard[];
+  categoryRatings?: CategoryRatingItem[];
+  reviewTags?: ReviewTagSummary[];
+  qualityBadge?: string;
+  amenityGroups?: AmenityGroup[];
+  houseRules?: PropertyRuleItem[];
+  safetyItems?: PropertyRuleItem[];
   highlights: RoomHighlight[];
   description: string[];
   amenities: string[];

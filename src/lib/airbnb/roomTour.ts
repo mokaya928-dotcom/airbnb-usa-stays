@@ -1,7 +1,12 @@
 import { getRoomById } from "./listings";
 import type {
+  AmenityGroup,
+  CategoryRatingItem,
+  HostProfileDetails,
   PhotoTourItem,
   PhotoTourRoom,
+  PropertyRuleItem,
+  ReviewTagSummary,
   RoomDetail,
   RoomHighlight,
   SleepingRoomCard,
@@ -12,17 +17,29 @@ interface LiveRoomHydration {
   photoTour: PhotoTourRoom[];
   sleepingRooms: SleepingRoomCard[];
   locationLabel?: string;
+  locationName?: string;
+  locationSummary?: string;
+  lat?: number;
+  lng?: number;
   guests?: number;
   bedrooms?: number;
   beds?: number;
   baths?: number;
   description?: string[];
   amenities?: string[];
+  amenityGroups?: AmenityGroup[];
   hostName?: string;
   hostAvatar?: string;
+  hostYears?: number;
+  hostProfile?: HostProfileDetails;
   isSuperhost?: boolean;
   highlights?: RoomHighlight[];
   reviewCount?: number;
+  categoryRatings?: CategoryRatingItem[];
+  reviewTags?: ReviewTagSummary[];
+  qualityBadge?: string;
+  houseRules?: PropertyRuleItem[];
+  safetyItems?: PropertyRuleItem[];
 }
 
 interface CacheEntry {
@@ -34,7 +51,6 @@ const MEMORY_CACHE = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour
 
 function extractNumericRoomId(id: string): string | null {
-  // Matches e.g. us-ca-40427628, au-nsw-123456789, uk-lon-98765432, de-be-55555555
   const m = id.match(/^(?:us|au|uk|de)-[a-z]{2,4}-(\d{5,})$/i);
   return m?.[1] ?? null;
 }
@@ -64,7 +80,7 @@ function stripHtmlToParagraphs(html: string): string[] {
     .split(/\n{2,}/)
     .map((p) => p.replace(/\s+/g, " ").trim())
     .filter((p) => p.length > 0)
-    .slice(0, 8);
+    .slice(0, 10);
 }
 
 function parseOverviewSpecs(items: string[]): {
@@ -104,6 +120,30 @@ function findPdpPresentation(root: any): any | null {
     if (found) return found;
   }
   return null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractRuleItems(groupItems: any[]): PropertyRuleItem[] {
+  const out: PropertyRuleItem[] = [];
+  const seen = new Set<string>();
+  for (const grp of groupItems || []) {
+    for (const item of grp?.items || []) {
+      const title = typeof item?.title === "string" ? item.title.trim() : "";
+      if (!title || seen.has(title.toLowerCase())) continue;
+      seen.add(title.toLowerCase());
+      const desc =
+        item?.description?.text ||
+        item?.description?.content?.localizedStringWithTranslationPreference ||
+        item?.description?.content?.localizedString ||
+        undefined;
+      out.push({
+        title,
+        description:
+          typeof desc === "string" && desc.trim() ? desc.trim() : undefined,
+      });
+    }
+  }
+  return out;
 }
 
 async function fetchLiveRoomHydration(
@@ -152,11 +192,10 @@ async function fetchLiveRoomHydration(
       return null;
     }
 
-    // 1. Room-by-room Photo Tour (Living room, Full kitchen, Bedroom 1, Full bathroom 1, Balcony, Laundry area, Exterior, Additional photos)
+    // 1. Room-by-room Photo Tour
     const photoTour: PhotoTourRoom[] = [];
     const allPhotosSet = new Set<string>();
 
-    // First collect heroMedia order so main 5-photo hero matches Airbnb's exact curated hero order
     const heroEdges = Array.isArray(pdp.heroMedia?.edges)
       ? pdp.heroMedia.edges
       : [];
@@ -213,7 +252,7 @@ async function fetchLiveRoomHydration(
       }
     );
 
-    // 2. Sleeping arrangements ("Where you'll sleep" bedroom cards)
+    // 2. Sleeping arrangements with REAL bed types (e.g., "1 king bed", "2 twin beds")
     const sleepingRooms: SleepingRoomCard[] = [];
     const sleepStops = Array.isArray(pdp.sleepingArrangements?.stops)
       ? pdp.sleepingArrangements.stops
@@ -221,18 +260,22 @@ async function fetchLiveRoomHydration(
     for (const st of sleepStops) {
       const name = (st?.name || "").trim();
       const firstImg = cleanPicUrl(st?.items?.[0]?.image?.uri);
+      const bedLines: string[] = Array.isArray(st?.description?.descriptions)
+        ? st.description.descriptions
+            .map((d: { text?: string }) => d?.text?.trim())
+            .filter(Boolean)
+        : [];
+      const subtitle =
+        bedLines.length > 0
+          ? bedLines.join(", ")
+          : st?.items?.[0]?.image?.caption?.user
+              ?.localizedStringWithTranslationPreference || undefined;
       if (name && firstImg) {
-        sleepingRooms.push({
-          name,
-          image: firstImg,
-          subtitle:
-            st?.items?.[0]?.image?.caption?.user
-              ?.localizedStringWithTranslationPreference || undefined,
-        });
+        sleepingRooms.push({ name, image: firstImg, subtitle });
       }
     }
 
-    // 3. Overview specs (guests, bedrooms, beds, baths)
+    // 3. Overview specs + location details
     const overviewItems: string[] = Array.isArray(pdp.overview?.items)
       ? pdp.overview.items.filter((x: unknown) => typeof x === "string")
       : [];
@@ -240,6 +283,26 @@ async function fetchLiveRoomHydration(
     const locationLabel =
       typeof pdp.overview?.title === "string" && pdp.overview.title.trim()
         ? pdp.overview.title.trim()
+        : undefined;
+
+    const locationName =
+      typeof pdp.location?.subtitle === "string" && pdp.location.subtitle.trim()
+        ? pdp.location.subtitle.trim()
+        : typeof pdp.location?.locationName === "string"
+          ? pdp.location.locationName.trim()
+          : undefined;
+    const locationSummary =
+      typeof pdp.location?.locationSummary === "string" &&
+      pdp.location.locationSummary.trim()
+        ? pdp.location.locationSummary.trim()
+        : undefined;
+    const lat =
+      typeof pdp.location?.latitude === "number"
+        ? pdp.location.latitude
+        : undefined;
+    const lng =
+      typeof pdp.location?.longitude === "number"
+        ? pdp.location.longitude
         : undefined;
 
     // 4. Real full property description
@@ -253,22 +316,34 @@ async function fetchLiveRoomHydration(
         ? stripHtmlToParagraphs(rawDescHtml)
         : undefined;
 
-    // 5. Real amenities list
+    // 5. Real categorized amenities + "Not included" group
     const amenitiesSet = new Set<string>();
-    const amenityGroups = Array.isArray(pdp.amenities?.seeAllAmenitiesGroups)
+    const amenityGroups: AmenityGroup[] = [];
+    const rawAmenityGroups = Array.isArray(pdp.amenities?.seeAllAmenitiesGroups)
       ? pdp.amenities.seeAllAmenitiesGroups
       : [];
-    for (const grp of amenityGroups) {
+    for (const grp of rawAmenityGroups) {
+      const grpTitle =
+        typeof grp?.title === "string" ? grp.title.trim() : "Amenities";
+      const grpItems: { title: string; subtitle?: string; available: boolean }[] = [];
       for (const a of grp?.amenities || []) {
-        if (a?.available && typeof a?.title === "string" && a.title.trim()) {
-          amenitiesSet.add(a.title.trim());
-        }
+        if (typeof a?.title !== "string" || !a.title.trim()) continue;
+        const available = Boolean(a.available);
+        if (available) amenitiesSet.add(a.title.trim());
+        const sub =
+          typeof a?.subtitle?.text === "string" && a.subtitle.text.trim()
+            ? a.subtitle.text.trim()
+            : undefined;
+        grpItems.push({ title: a.title.trim(), subtitle: sub, available });
+      }
+      if (grpItems.length > 0) {
+        amenityGroups.push({ title: grpTitle, items: grpItems });
       }
     }
     const amenities =
-      amenitiesSet.size > 0 ? Array.from(amenitiesSet).slice(0, 40) : undefined;
+      amenitiesSet.size > 0 ? Array.from(amenitiesSet).slice(0, 48) : undefined;
 
-    // 6. Real host info
+    // 6. Real Host Profile (years hosting, reviews, rating, response rate/time, bio, highlights)
     const passport = pdp.hostInfo?.passportData;
     const hostName =
       typeof passport?.name === "string" && passport.name.trim()
@@ -286,6 +361,65 @@ async function fetchLiveRoomHydration(
       typeof passport?.isSuperhost === "boolean"
         ? passport.isSuperhost
         : undefined;
+    const hostYears =
+      typeof passport?.timeAsHost?.years === "number"
+        ? Math.max(1, passport.timeAsHost.years)
+        : undefined;
+
+    const hostHighlights: string[] = Array.isArray(pdp.hostInfo?.highlights)
+      ? pdp.hostInfo.highlights
+          .map(
+            (h: {
+              text?: {
+                content?: {
+                  localizedStringWithTranslationPreference?: string;
+                  localizedString?: string;
+                };
+              };
+            }) =>
+              (
+                h?.text?.content?.localizedStringWithTranslationPreference ||
+                h?.text?.content?.localizedString ||
+                ""
+              ).trim()
+          )
+          .filter(Boolean)
+      : [];
+
+    const hostAboutRaw =
+      pdp.hostInfo?.about?.localizedStringWithTranslationPreference ||
+      pdp.hostInfo?.about?.localizedString ||
+      "";
+    const hostProfile: HostProfileDetails | undefined = hostName
+      ? {
+          name: hostName,
+          avatar: hostAvatar,
+          isSuperhost: Boolean(passport?.isSuperhost),
+          isVerified: Boolean(passport?.isVerified),
+          yearsHosting: hostYears ?? 3,
+          reviewCount:
+            typeof passport?.ratingCount === "number"
+              ? passport.ratingCount
+              : undefined,
+          ratingAverage:
+            typeof passport?.ratingAverage === "number"
+              ? passport.ratingAverage
+              : undefined,
+          responseRateText:
+            typeof pdp.hostInfo?.responseRateText === "string"
+              ? pdp.hostInfo.responseRateText.trim()
+              : undefined,
+          responseTimeText:
+            typeof pdp.hostInfo?.responseTimeText === "string"
+              ? pdp.hostInfo.responseTimeText.trim()
+              : undefined,
+          about:
+            typeof hostAboutRaw === "string" && hostAboutRaw.trim()
+              ? hostAboutRaw.trim()
+              : undefined,
+          highlights: hostHighlights.length > 0 ? hostHighlights : undefined,
+        }
+      : undefined;
 
     // 7. Real highlights
     const rawHighlights = Array.isArray(pdp.highlights) ? pdp.highlights : [];
@@ -316,26 +450,102 @@ async function fetchLiveRoomHydration(
       }
     );
 
+    // 8. Real 6-Category Ratings + Real Guest Review Summaries (reviewTags)
+    const categoryRatings: CategoryRatingItem[] = Array.isArray(
+      pdp.quality?.categoryRatings
+    )
+      ? pdp.quality.categoryRatings
+          .map(
+            (c: {
+              label?: string;
+              localizedRating?: string;
+              percentage?: number;
+            }) => ({
+              label: (c?.label || "").trim(),
+              rating: (c?.localizedRating || "").trim(),
+              percentage:
+                typeof c?.percentage === "number"
+                  ? Math.min(1, Math.max(0, c.percentage))
+                  : 0.98,
+            })
+          )
+          .filter((c: CategoryRatingItem) => c.label && c.rating)
+      : [];
+
+    const reviewTags: ReviewTagSummary[] = Array.isArray(
+      pdp.quality?.reviewTags
+    )
+      ? pdp.quality.reviewTags
+          .map(
+            (t: {
+              localizedName?: string;
+              name?: string;
+              count?: number;
+              summary?: {
+                localizedString?: string;
+                localizedStringWithTranslationPreference?: string;
+              };
+            }) => ({
+              name: (t?.localizedName || t?.name || "").trim(),
+              count: typeof t?.count === "number" ? t.count : 0,
+              summary: (
+                t?.summary?.localizedStringWithTranslationPreference ||
+                t?.summary?.localizedString ||
+                ""
+              ).trim(),
+            })
+          )
+          .filter((t: ReviewTagSummary) => t.name && t.summary)
+      : [];
+
+    const percentileRaw = pdp.quality?.qualityScorePercentileBucket;
+    const qualityBadge =
+      percentileRaw === "TOP_1"
+        ? "Top 1% of homes"
+        : percentileRaw === "TOP_5"
+          ? "Top 5% of homes"
+          : percentileRaw === "TOP_10"
+            ? "Top 10% of homes"
+            : undefined;
+
     const reviewCountRaw =
       pdp.quality?.listingRatingStats?.overallRatingStats?.ratingCount;
     const reviewCount = reviewCountRaw
       ? parseInt(String(reviewCountRaw).replace(/,/g, ""), 10)
       : undefined;
 
+    // 9. Real Things to Know (House Rules + Safety & Property)
+    const houseRules = extractRuleItems(pdp.rules?.groupItems || []);
+    const safetyItems = extractRuleItems(
+      pdp.safetyAndProperty?.groupItems || []
+    );
+
     const hydration: LiveRoomHydration = {
       photos: Array.from(allPhotosSet),
       photoTour,
       sleepingRooms,
       locationLabel,
+      locationName,
+      locationSummary,
+      lat,
+      lng,
       ...specs,
       description,
       amenities,
+      amenityGroups: amenityGroups.length > 0 ? amenityGroups : undefined,
       hostName,
       hostAvatar,
+      hostYears,
+      hostProfile,
       isSuperhost,
       highlights: highlights.length > 0 ? highlights : undefined,
       reviewCount:
         reviewCount && !Number.isNaN(reviewCount) ? reviewCount : undefined,
+      categoryRatings: categoryRatings.length > 0 ? categoryRatings : undefined,
+      reviewTags: reviewTags.length > 0 ? reviewTags : undefined,
+      qualityBadge,
+      houseRules: houseRules.length > 0 ? houseRules : undefined,
+      safetyItems: safetyItems.length > 0 ? safetyItems : undefined,
     };
 
     MEMORY_CACHE.set(numericId, {
@@ -352,9 +562,9 @@ async function fetchLiveRoomHydration(
 }
 
 /**
- * Loads a room by ID and enriches it live with the full server-side room-by-room Photo Tour
- * (Living room, Full kitchen, Bedroom 1..N, Full bathroom 1..N, Balcony, Laundry, Exterior, Additional photos),
- * all 20–60+ same-property HD photos, real description, real amenities, and real host details.
+ * Loads a room by ID and enriches it live with complete real Airbnb property data:
+ * Photo Tour (20-60+ photos), Where You'll Sleep bed types, real description, categorized amenities,
+ * 6-category ratings, real guest review highlights, Meet Your Host bio/stats, Things to Know, and neighborhood guide.
  */
 export async function getHydratedRoomById(
   id: string
@@ -378,17 +588,29 @@ export async function getHydratedRoomById(
     sleepingRooms:
       live.sleepingRooms.length > 0 ? live.sleepingRooms : undefined,
     locationLabel: live.locationLabel || base.locationLabel,
+    locationName: live.locationName,
+    locationSummary: live.locationSummary,
+    lat: live.lat ?? base.lat,
+    lng: live.lng ?? base.lng,
     guests: live.guests ?? base.guests,
     bedrooms: live.bedrooms ?? base.bedrooms,
     beds: live.beds ?? base.beds,
     baths: live.baths ?? base.baths,
     description: live.description ?? base.description,
     amenities: live.amenities ?? base.amenities,
+    amenityGroups: live.amenityGroups,
     hostName: live.hostName ?? base.hostName,
     hostInitials: (live.hostName ?? base.hostName).slice(0, 1).toUpperCase(),
     hostAvatar: live.hostAvatar,
+    hostYears: live.hostYears ?? base.hostYears,
+    hostProfile: live.hostProfile,
     isSuperhost: live.isSuperhost ?? base.isSuperhost,
     highlights: live.highlights ?? base.highlights,
     reviewCount: live.reviewCount ?? base.reviewCount,
+    categoryRatings: live.categoryRatings,
+    reviewTags: live.reviewTags,
+    qualityBadge: live.qualityBadge,
+    houseRules: live.houseRules,
+    safetyItems: live.safetyItems,
   };
 }

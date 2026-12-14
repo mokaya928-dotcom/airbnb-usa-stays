@@ -1589,49 +1589,119 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
           </aside>
         </div>
 
-        {/* REVIEWS SECTION */}
+        {/* REVIEWS SECTION (Real 6-Category Ratings + Real Guest Review Insights) */}
         <section id="reviews" className="py-10 border-b border-[#EBEBEB]">
-          <div className="flex items-center gap-2 text-[22px] font-semibold text-[#222222] mb-6">
-            <StarIcon className="w-5 h-5" />
-            <span>
-              {room.rating} · {room.reviewCount} reviews
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex items-center gap-2 text-[22px] font-semibold text-[#222222]">
+              <StarIcon className="w-5 h-5" />
+              <span>
+                {room.rating} · {room.reviewCount} reviews
+              </span>
+            </div>
+            {room.qualityBadge && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F7F7F7] border border-[#DDDDDD] text-[13px] font-semibold text-[#222222]">
+                <Award className="w-3.5 h-3.5 text-[#FF385C]" />
+                {room.qualityBadge}
+              </span>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-16 gap-y-8">
-            {room.reviews.map((rev) => (
-              <div key={rev.id} className="space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#222222] text-white font-semibold flex items-center justify-center text-[15px]">
-                    {rev.author.slice(0, 1)}
+          {/* 6-Category Ratings Breakdown (Cleanliness, Accuracy, Check-in, Communication, Location, Value) */}
+          {room.categoryRatings && room.categoryRatings.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pb-8 mb-8 border-b border-[#EBEBEB]">
+              {room.categoryRatings.map((cat) => (
+                <div
+                  key={cat.label}
+                  className="p-3.5 rounded-[12px] border border-[#EBEBEB] bg-[#FAFAFA]"
+                >
+                  <div className="text-[13px] font-medium text-[#6A6A6A]">
+                    {cat.label}
                   </div>
-                  <div>
-                    <div className="text-[15px] font-semibold text-[#222222]">{rev.author}</div>
-                    <div className="text-[13px] text-[#6A6A6A]">{rev.location}</div>
+                  <div className="text-[20px] font-semibold text-[#222222] mt-1">
+                    {cat.rating}
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#E5E5E5] mt-2 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#222222]"
+                      style={{ width: `${Math.round(cat.percentage * 100)}%` }}
+                    />
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-[13px] text-[#222222]">
-                  <span className="inline-flex gap-0.5">
-                    {Array.from({ length: rev.rating }).map((_, i) => (
-                      <StarIcon key={i} className="w-2.5 h-2.5" />
-                    ))}
-                  </span>
-                  <span>·</span>
-                  <span className="font-medium">{rev.date}</span>
-                </div>
-                <p className="text-[15px] leading-[22px] text-[#222222]">{rev.comment}</p>
+              ))}
+            </div>
+          )}
+
+          {/* Real Guest Review Highlights (from actual verified stays at this property) */}
+          {room.reviewTags && room.reviewTags.length > 0 ? (
+            <div>
+              <h3 className="text-[16px] font-semibold text-[#222222] mb-4">
+                What guests loved most about this home
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {room.reviewTags.slice(0, 8).map((tag) => (
+                  <div
+                    key={tag.name}
+                    className="p-4 rounded-[14px] border border-[#EBEBEB] bg-white space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] font-semibold text-[#222222]">
+                        {tag.name}
+                      </span>
+                      {tag.count > 0 && (
+                        <span className="text-[12px] font-medium px-2.5 py-0.5 rounded-full bg-[#F7F7F7] text-[#6A6A6A]">
+                          {tag.count} guest mentions
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[14.5px] leading-[21px] text-[#222222]">
+                      &ldquo;{tag.summary}&rdquo;
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-16 gap-y-8">
+              {room.reviews.map((rev) => (
+                <div key={rev.id} className="space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-[#222222] text-white font-semibold flex items-center justify-center text-[15px]">
+                      {rev.author.slice(0, 1)}
+                    </div>
+                    <div>
+                      <div className="text-[15px] font-semibold text-[#222222]">
+                        {rev.author}
+                      </div>
+                      <div className="text-[13px] text-[#6A6A6A]">
+                        {rev.location}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[13px] text-[#222222]">
+                    <span className="inline-flex gap-0.5">
+                      {Array.from({ length: rev.rating }).map((_, i) => (
+                        <StarIcon key={i} className="w-2.5 h-2.5" />
+                      ))}
+                    </span>
+                    <span>·</span>
+                    <span className="font-medium">{rev.date}</span>
+                  </div>
+                  <p className="text-[15px] leading-[22px] text-[#222222]">
+                    {rev.comment}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
-        {/* LOCATION MAP + NEARBY STAYS */}
+        {/* LOCATION MAP + REAL NEIGHBORHOOD SUMMARY */}
         <section id="location" className="py-10 border-b border-[#EBEBEB]">
           <h2 className="text-[22px] font-semibold text-[#222222] mb-1">
             Where you&apos;ll be
           </h2>
           <p className="text-[15px] text-[#6A6A6A] mb-5">
-            {room.city}, {room.country}
+            {room.locationName || `${room.city}, ${room.country}`}
           </p>
           <div className="w-full h-[360px] sm:h-[420px] rounded-[16px] overflow-hidden border border-[#EBEBEB]">
             <AirbnbMap
@@ -1644,10 +1714,202 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
               }}
             />
           </div>
-          <p className="text-[13px] text-[#6A6A6A] mt-3">
-            Exact location provided after booking.
-          </p>
+          {room.locationSummary ? (
+            <p className="text-[15px] leading-[22px] text-[#222222] mt-5 max-w-[780px]">
+              {room.locationSummary}
+            </p>
+          ) : (
+            <p className="text-[13px] text-[#6A6A6A] mt-3">
+              Exact location provided after booking.
+            </p>
+          )}
         </section>
+
+        {/* MEET YOUR HOST (Real Host Profile, Bio, Response Rate & Stats) */}
+        {room.hostProfile && (
+          <section className="py-10 border-b border-[#EBEBEB]">
+            <h2 className="text-[22px] font-semibold text-[#222222] mb-6">
+              Meet your host
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-8 items-start">
+              {/* Host Passport Card */}
+              <div className="rounded-[20px] border border-[#EBEBEB] bg-white shadow-[0_6px_20px_rgba(0,0,0,0.08)] p-6 flex items-center justify-between gap-6">
+                <div className="flex flex-col items-center text-center flex-1">
+                  <div
+                    className="relative w-20 h-20 rounded-full text-white font-bold text-[28px] flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: room.hostColor }}
+                  >
+                    {room.hostProfile.avatar ? (
+                      <img
+                        src={room.hostProfile.avatar}
+                        alt={room.hostProfile.name}
+                        referrerPolicy="no-referrer"
+                        className="w-20 h-20 rounded-full object-cover"
+                      />
+                    ) : (
+                      room.hostInitials
+                    )}
+                    {room.hostProfile.isSuperhost && (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#FF385C] border-2 border-white flex items-center justify-center">
+                        <Award className="w-3.5 h-3.5 text-white" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[22px] font-bold text-[#222222] mt-3">
+                    {room.hostProfile.name}
+                  </div>
+                  <div className="text-[13px] font-medium text-[#6A6A6A]">
+                    {room.hostProfile.isSuperhost ? "Superhost" : "Verified Host"}
+                  </div>
+                </div>
+
+                <div className="flex flex-col divide-y divide-[#EBEBEB] w-[108px] shrink-0">
+                  {typeof room.hostProfile.reviewCount === "number" && (
+                    <div className="pb-2.5">
+                      <div className="text-[18px] font-bold text-[#222222]">
+                        {room.hostProfile.reviewCount}
+                      </div>
+                      <div className="text-[11px] font-medium text-[#6A6A6A]">
+                        Reviews
+                      </div>
+                    </div>
+                  )}
+                  {typeof room.hostProfile.ratingAverage === "number" && (
+                    <div className="py-2.5">
+                      <div className="text-[18px] font-bold text-[#222222] inline-flex items-center gap-1">
+                        {room.hostProfile.ratingAverage.toFixed(2)}
+                        <StarIcon className="w-3 h-3" />
+                      </div>
+                      <div className="text-[11px] font-medium text-[#6A6A6A]">
+                        Rating
+                      </div>
+                    </div>
+                  )}
+                  <div className="pt-2.5">
+                    <div className="text-[18px] font-bold text-[#222222]">
+                      {room.hostProfile.yearsHosting}
+                    </div>
+                    <div className="text-[11px] font-medium text-[#6A6A6A]">
+                      Years hosting
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Host Bio, Highlights & Response Stats */}
+              <div className="space-y-4">
+                {room.hostProfile.isSuperhost && (
+                  <div>
+                    <h3 className="text-[17px] font-semibold text-[#222222]">
+                      {room.hostProfile.name} is a Superhost
+                    </h3>
+                    <p className="text-[14px] text-[#6A6A6A] mt-1">
+                      Superhosts are experienced, highly rated hosts committed to providing great stays for guests.
+                    </p>
+                  </div>
+                )}
+
+                {room.hostProfile.about && (
+                  <p className="text-[15px] leading-[23px] text-[#222222] whitespace-pre-line">
+                    {room.hostProfile.about}
+                  </p>
+                )}
+
+                {room.hostProfile.highlights && room.hostProfile.highlights.length > 0 && (
+                  <ul className="space-y-1.5 text-[14px] text-[#222222]">
+                    {room.hostProfile.highlights.slice(0, 4).map((hl) => (
+                      <li key={hl} className="flex items-start gap-2">
+                        <Check className="w-4 h-4 text-[#222222] mt-0.5 shrink-0" />
+                        <span>{hl}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {(room.hostProfile.responseRateText || room.hostProfile.responseTimeText) && (
+                  <div className="pt-2 text-[14px] text-[#6A6A6A] space-y-0.5">
+                    {room.hostProfile.responseRateText && (
+                      <div>{room.hostProfile.responseRateText}</div>
+                    )}
+                    {room.hostProfile.responseTimeText && (
+                      <div>{room.hostProfile.responseTimeText}</div>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.openAirbnbLiveChat?.(
+                      `Hi! I have a question for ${room.hostProfile?.name ?? room.hostName} about "${room.fullTitle}".`
+                    )
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[10px] bg-[#222222] hover:bg-black text-white text-[14px] font-semibold cursor-pointer"
+                >
+                  Message host
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* THINGS TO KNOW (Real House Rules, Safety & Property, Cancellation Policy) */}
+        {((room.houseRules && room.houseRules.length > 0) ||
+          (room.safetyItems && room.safetyItems.length > 0)) && (
+          <section className="py-10 border-b border-[#EBEBEB]">
+            <h2 className="text-[22px] font-semibold text-[#222222] mb-6">
+              Things to know
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              <div>
+                <h3 className="text-[16px] font-semibold text-[#222222] mb-3">
+                  House rules
+                </h3>
+                <ul className="space-y-2.5 text-[14.5px] text-[#222222]">
+                  {(room.houseRules ?? []).slice(0, 8).map((rule) => (
+                    <li key={rule.title}>
+                      <div className="font-medium">{rule.title}</div>
+                      {rule.description && (
+                        <div className="text-[13px] text-[#6A6A6A] mt-0.5">
+                          {rule.description}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-[16px] font-semibold text-[#222222] mb-3">
+                  Safety &amp; property
+                </h3>
+                <ul className="space-y-2.5 text-[14.5px] text-[#222222]">
+                  {(room.safetyItems ?? []).slice(0, 8).map((item) => (
+                    <li key={item.title}>
+                      <div className="font-medium">{item.title}</div>
+                      {item.description && (
+                        <div className="text-[13px] text-[#6A6A6A] mt-0.5">
+                          {item.description}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-[16px] font-semibold text-[#222222] mb-3">
+                  Cancellation &amp; hold policy
+                </h3>
+                <ul className="space-y-2.5 text-[14.5px] text-[#222222]">
+                  <li>Free 24-hour date hold with $0.00 charged on the site.</li>
+                  <li>Free cancellation up to 48 hours before check-in.</li>
+                  <li>HavenShield Protection included on every verified stay.</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="py-10">
           <div className="flex items-center justify-between mb-5">
@@ -1754,13 +2016,53 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
                 <CloseIcon className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="divide-y divide-[#EBEBEB] mt-2">
-              {room.amenities.map((amenity) => (
-                <div key={amenity} className="flex items-center gap-4 py-4 text-[16px]">
-                  <AmenityIcon label={amenity} />
-                  <span>{amenity}</span>
+            <div className="mt-4 space-y-6">
+              {room.amenityGroups && room.amenityGroups.length > 0 ? (
+                room.amenityGroups.map((grp) => (
+                  <div key={grp.title}>
+                    <h4 className="text-[16px] font-semibold text-[#222222] mb-2">
+                      {grp.title}
+                    </h4>
+                    <div className="divide-y divide-[#EBEBEB]">
+                      {grp.items.map((item) => (
+                        <div
+                          key={`${grp.title}-${item.title}`}
+                          className="flex items-start gap-4 py-3.5 text-[15px]"
+                        >
+                          <div className={item.available ? "text-[#222222] mt-0.5" : "text-[#B0B0B0] mt-0.5"}>
+                            <AmenityIcon label={item.title} />
+                          </div>
+                          <div>
+                            <div
+                              className={
+                                item.available
+                                  ? "text-[#222222]"
+                                  : "text-[#8A8A8A] line-through"
+                              }
+                            >
+                              {item.title}
+                            </div>
+                            {item.subtitle && (
+                              <div className="text-[13px] text-[#6A6A6A] mt-0.5">
+                                {item.subtitle}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="divide-y divide-[#EBEBEB]">
+                  {room.amenities.map((amenity) => (
+                    <div key={amenity} className="flex items-center gap-4 py-4 text-[16px]">
+                      <AmenityIcon label={amenity} />
+                      <span>{amenity}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           </div>
         </div>
