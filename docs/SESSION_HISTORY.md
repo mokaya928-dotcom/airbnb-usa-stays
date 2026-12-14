@@ -8,10 +8,16 @@
 - **Local Project Path:** `C:\Users\MY PC\Documents\ai-website-cloner`
 
 ## 2. Everything Built & Deployed
-- **Original HavenUSA Stays Brand (`477/477` static pages + 14 API routes):**
+- **Original HavenUSA Stays Brand (`4 Countries` · `68 Cities` · `639 Complete Listings`):**
   - 100% original HavenUSA house emblem & wordmark, favicon, metadata, HavenShield Protection, and internal routes (zero external third-party brand marks)
-  - **28 major US cities / 224 verified Superhost homes** + US Boutique Hotels, Experiences & Concierge Services verticals
-  - Interactive Leaflet USA Map (`Show map` / `Show list`, clickable price pins, `"Search this area"`) + 50-state live autocomplete (`/api/locations`)
+  - **Automatic Visitor Geo-Location Routing (`src/app/page.tsx` + `src/lib/airbnb/geo.ts` + `GET /api/geo`):** Automatically opens **United States** listings for US visitors (`x-vercel-ip-country: US` / `cf-ipcountry` / timezone fallback), **Australia** listings for AU visitors, **United Kingdom** listings for UK visitors, and **Germany** listings for DE visitors — plus auto-matches local currency (`USD`, `AUD`, `GBP`, `EUR`) with a 1-click country switcher (`All destinations` | `United States` | `Australia` | `United Kingdom` | `Germany`).
+  - **Complete 4-Country Catalog (`543` Superhost homes + `96` Hotels, Experiences & Concierge Services = `639` full listings):**
+    - **USA:** 28 major cities (224 homes + 24 verticals)
+    - **Australia:** 16 cities including all AirDNA Top 12 markets (127 homes + 24 verticals)
+    - **United Kingdom:** 12 iconic cities & regions (96 homes + 24 verticals)
+    - **Germany:** 12 major cities & alpine/forest regions (96 homes + 24 verticals)
+  - **Interactive Leaflet Multi-Country Map** (`Show map` / `Show list`, smart per-country bounds fitting, clickable price pins, `"Search this area"`) + live 4-country autocomplete (`/api/locations` with `countrycodes=us,au,gb,de`)
+  - **Complete Catalog Inventory:** `docs/COMPLETE_CATALOG_INVENTORY.md`
 - **Verified Accounts + 1-Click Continue with Google:**
   - `POST /api/auth/send-code`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
   - `GET /api/auth/google` + `GET /api/auth/google/callback` (standard OAuth 2.0 flow)

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { normalizeCountryFilter } from "@/lib/airbnb/geo";
 import {
   getListingSections,
   isNavCategoryId,
@@ -27,7 +28,7 @@ async function geocodeUsQuery(
   const timer = setTimeout(() => controller.abort(), 2500);
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?countrycodes=us&format=json&addressdetails=1&limit=1&q=${encodeURIComponent(q)}`,
+      `https://nominatim.openstreetmap.org/search?countrycodes=us,au,gb,de&format=json&addressdetails=1&limit=1&q=${encodeURIComponent(q)}`,
       {
         signal: controller.signal,
         headers: { "User-Agent": "HavenUSAStays/1.0 (Next.js App)" },
@@ -38,17 +39,38 @@ async function geocodeUsQuery(
       display_name: string;
       lat: string;
       lon: string;
-      address?: { city?: string; town?: string; village?: string; state?: string };
+      address?: {
+        city?: string;
+        town?: string;
+        village?: string;
+        state?: string;
+        country_code?: string;
+      };
     }[];
     if (!rows[0]) return undefined;
     const addr = rows[0].address ?? {};
+    const cc = addr.country_code?.toLowerCase();
+    const countrySuffix =
+      cc === "au"
+        ? "Australia"
+        : cc === "gb"
+          ? "United Kingdom"
+          : cc === "de"
+            ? "Germany"
+            : null;
     const city =
       addr.city ||
       addr.town ||
       addr.village ||
       rows[0].display_name.split(",")[0]?.trim() ||
       q;
-    const label = addr.state ? `${city}, ${addr.state}` : city;
+    const label = addr.state
+      ? countrySuffix
+        ? `${city}, ${addr.state}, ${countrySuffix}`
+        : `${city}, ${addr.state}`
+      : countrySuffix
+        ? `${city}, ${countrySuffix}`
+        : city;
     return { label, lat: Number(rows[0].lat), lng: Number(rows[0].lon) };
   } catch {
     return undefined;
@@ -60,6 +82,7 @@ async function geocodeUsQuery(
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const rawCategory = searchParams.get("category") ?? "all";
+  const country = normalizeCountryFilter(searchParams.get("country"));
   const query = (searchParams.get("q") ?? "").trim();
   const latParam = searchParams.get("lat");
   const lngParam = searchParams.get("lng");
@@ -101,6 +124,7 @@ export async function GET(request: NextRequest) {
 
   let sections = getListingSections({
     category: rawCategory,
+    country,
     query,
     bounds,
     geoFocus,
@@ -114,7 +138,7 @@ export async function GET(request: NextRequest) {
     amenities,
   });
 
-  // If user searched any US town/city/ZIP not in the 16 pre-scraped hubs, geocode it live!
+  // If user searched any US or Australian town/city/postcode not in the pre-scraped hubs, geocode it live!
   if (
     sections.length === 0 &&
     query &&
@@ -129,6 +153,7 @@ export async function GET(request: NextRequest) {
     if (resolved) {
       sections = getListingSections({
         category: rawCategory,
+        country,
         query,
         geoFocus: resolved,
       });

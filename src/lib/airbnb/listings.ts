@@ -1,5 +1,6 @@
 import rawListingSections from "@/data/airbnb/listings.json";
 import { VERTICAL_SECTIONS } from "@/data/airbnb/verticals";
+import type { CountryFilter } from "@/lib/airbnb/geo";
 import type {
   ListingItem,
   ListingSection,
@@ -37,6 +38,7 @@ export interface MapBounds {
 
 export interface ListingFilterOptions {
   category?: NavCategoryId;
+  country?: CountryFilter;
   query?: string;
   bounds?: MapBounds;
   geoFocus?: { label: string; lat: number; lng: number };
@@ -48,6 +50,55 @@ export interface ListingFilterOptions {
   guestFavoriteOnly?: boolean;
   propertyType?: string;
   amenities?: string[];
+}
+
+export function resolveCountry(item: {
+  country?: string;
+  lat?: number;
+  lng?: number;
+}): Exclude<CountryFilter, "all"> {
+  const raw = item.country?.trim().toLowerCase();
+  if (raw === "australia" || raw === "au") return "Australia";
+  if (raw === "uk" || raw === "united kingdom" || raw === "gb") return "UK";
+  if (raw === "germany" || raw === "de") return "Germany";
+  if (raw === "usa" || raw === "united states" || raw === "us") return "USA";
+
+  if (typeof item.lng === "number") {
+    if (item.lng > 100) return "Australia";
+    if (typeof item.lat === "number" && item.lat >= 49 && item.lng >= -11 && item.lng <= 2.5) {
+      return "UK";
+    }
+    if (typeof item.lat === "number" && item.lat >= 46.5 && item.lng >= 5 && item.lng <= 16) {
+      return "Germany";
+    }
+  }
+  return "USA";
+}
+
+function countrySearchTokens(c: Exclude<CountryFilter, "all">): string {
+  switch (c) {
+    case "Australia":
+      return "australia au oz";
+    case "UK":
+      return "united kingdom uk gb britain england scotland wales";
+    case "Germany":
+      return "germany deutschland de";
+    default:
+      return "united states usa us america";
+  }
+}
+
+function countryFullName(c: Exclude<CountryFilter, "all">): string {
+  switch (c) {
+    case "Australia":
+      return "Australia";
+    case "UK":
+      return "United Kingdom";
+    case "Germany":
+      return "Germany";
+    default:
+      return "United States";
+  }
 }
 
 function buildGeoFocusedSection(
@@ -68,6 +119,23 @@ function buildGeoFocusedSection(
   }
 
   const cityName = label.split(",")[0]?.trim() || label;
+  const detectedCountry: Exclude<CountryFilter, "all"> =
+    lng > 100 || /australia/i.test(label)
+      ? "Australia"
+      : /united kingdom|\buk\b|england|scotland|wales/i.test(label) ||
+          (lat >= 49 && lng >= -11 && lng <= 2.5)
+        ? "UK"
+        : /germany|deutschland/i.test(label) || (lat >= 46.5 && lng >= 5 && lng <= 16)
+          ? "Germany"
+          : "USA";
+  const prefix =
+    detectedCountry === "Australia"
+      ? "au"
+      : detectedCountry === "UK"
+        ? "uk"
+        : detectedCountry === "Germany"
+          ? "de"
+          : "usa";
   const listings: ListingItem[] = templateSec.listings.map((base, idx) => {
     const angle = (idx * 137.5 * Math.PI) / 180;
     const radius = 0.012 + (idx % 4) * 0.011;
@@ -76,17 +144,19 @@ function buildGeoFocusedSection(
       ...base,
       title: `${propertyWord} in ${cityName}`,
       city: cityName,
+      country: detectedCountry,
       lat: Number((lat + Math.sin(angle) * radius).toFixed(5)),
       lng: Number((lng + Math.cos(angle) * radius * 1.2).toFixed(5)),
     };
   });
 
   return {
-    id: `usa-${cityName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    id: `${prefix}-${cityName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
     heading: `Stays in ${label}`,
     href: `/s/${templateSec.id}`,
     categories: ["all", "homes", "hotels", "experiences", "services"],
     city: cityName,
+    country: detectedCountry,
     lat,
     lng,
     listings,
@@ -104,13 +174,14 @@ function matchesBounds(item: ListingItem, bounds: MapBounds): boolean {
 }
 
 /**
- * Queries the full USA Airbnb listing dataset by category, text (city/state/region/neighborhood/title),
- * geographic map bounds, or any geocoded US town/city across all 50 states.
+ * Queries the full USA & Australia listing dataset by category, country, text (city/state/region/country/neighborhood/title),
+ * geographic map bounds, or any geocoded town/city across the US and Australia.
  */
 export function getListingSections(
   options: ListingFilterOptions = {}
 ): ListingSection[] {
   const category = options.category ?? "all";
+  const countryFilter = options.country ?? "all";
   const query = options.query?.trim().toLowerCase() ?? "";
   const bounds = options.bounds;
   const geoFocus = options.geoFocus;
@@ -127,19 +198,27 @@ export function getListingSections(
     .map((sec) => {
       let listings = sec.listings;
 
+      if (countryFilter !== "all") {
+        listings = listings.filter((l) => resolveCountry(l) === countryFilter);
+      }
+
       if (query) {
+        const secCountry = countrySearchTokens(resolveCountry(sec));
         const secMeta = [
           sec.heading,
           sec.city ?? "",
           sec.state ?? "",
           sec.stateFull ?? "",
           sec.region ?? "",
+          sec.country ?? "",
+          secCountry,
         ]
           .join(" ")
           .toLowerCase();
 
         if (!secMeta.includes(query)) {
           listings = listings.filter((listing) => {
+            const itemCountry = countrySearchTokens(resolveCountry(listing));
             const hay = [
               listing.title,
               listing.headline ?? "",
@@ -147,6 +226,8 @@ export function getListingSections(
               listing.state ?? "",
               listing.stateFull ?? "",
               listing.region ?? "",
+              listing.country ?? "",
+              itemCountry,
             ]
               .join(" ")
               .toLowerCase();
@@ -239,25 +320,90 @@ const ICON_CYCLE = [
 ];
 
 /**
- * Live USA Location Autocomplete across all 16 US cities, states, regions, and neighborhoods.
+ * Live Location Autocomplete across USA, Australia, UK, and Germany cities, states, regions, countries, and neighborhoods.
  */
 export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
   const q = rawQuery.trim().toLowerCase();
   const entries: LocationSuggestion[] = [];
   const seen = new Set<string>();
 
-  // 1. All 16 US Cities
+  const usSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "USA");
+  const auSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "Australia");
+  const ukSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "UK");
+  const deSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "Germany");
+
+  const usTotal = usSections.reduce((a, s) => a + s.listings.length, 0);
+  const auTotal = auSections.reduce((a, s) => a + s.listings.length, 0);
+  const ukTotal = ukSections.reduce((a, s) => a + s.listings.length, 0);
+  const deTotal = deSections.reduce((a, s) => a + s.listings.length, 0);
+
+  // Country-level entries
+  entries.push(
+    {
+      id: "country-usa",
+      name: "United States",
+      subtitle: `${usTotal} verified Superhost stays across ${usSections.length} US cities`,
+      query: "United States",
+      kind: "region",
+      count: usTotal,
+      lat: 39.8283,
+      lng: -98.5795,
+      icon: "/sites/airbnb/icons/dest-nearby.webp",
+    },
+    {
+      id: "country-australia",
+      name: "Australia",
+      subtitle: `${auTotal} verified Superhost stays across ${auSections.length} Australian destinations`,
+      query: "Australia",
+      kind: "region",
+      count: auTotal,
+      lat: -25.2744,
+      lng: 133.7751,
+      icon: "/sites/airbnb/icons/dest-mombasa.webp",
+    },
+    {
+      id: "country-uk",
+      name: "United Kingdom",
+      subtitle: `${ukTotal} verified Superhost stays across ${ukSections.length} UK destinations`,
+      query: "United Kingdom",
+      kind: "region",
+      count: ukTotal,
+      lat: 54.0,
+      lng: -2.0,
+      icon: "/sites/airbnb/icons/dest-dar.webp",
+    },
+    {
+      id: "country-germany",
+      name: "Germany",
+      subtitle: `${deTotal} verified Superhost stays across ${deSections.length} German destinations`,
+      query: "Germany",
+      kind: "region",
+      count: deTotal,
+      lat: 51.1657,
+      lng: 10.4515,
+      icon: "/sites/airbnb/icons/dest-capetown.webp",
+    }
+  );
+
+  // 1. All Cities across USA, Australia, UK & Germany
   LISTING_SECTIONS.forEach((sec, idx) => {
+    const c = resolveCountry(sec);
+    const countryLabel = countryFullName(c);
     const city = sec.city ?? sec.heading;
-    const stateFull = sec.stateFull ?? "United States";
+    const stateFull = sec.stateFull ?? countryLabel;
     const state = sec.state ?? "";
-    const key = `city:${city.toLowerCase()}`;
+    const key = `city:${city.toLowerCase()}:${c}`;
     if (!seen.has(key)) {
       seen.add(key);
       entries.push({
         id: `city-${sec.id}`,
-        name: state ? `${city}, ${stateFull}` : city,
-        subtitle: `${sec.region ?? "USA"} · ${sec.listings.length} Superhost stays`,
+        name:
+          c === "USA"
+            ? state
+              ? `${city}, ${stateFull}`
+              : city
+            : `${city}, ${stateFull}, ${countryLabel}`,
+        subtitle: `${c === "USA" ? sec.region ?? "USA" : `${stateFull}, ${countryLabel}`} · ${sec.listings.length} Superhost stays`,
         query: city,
         kind: "city",
         count: sec.listings.length,
@@ -268,20 +414,23 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
     }
   });
 
-  // 2. Aggregated US States
+  // 2. Aggregated States / Constituent Countries
   const stateMap = new Map<
     string,
-    { state: string; stateFull: string; count: number; lat: number; lng: number }
+    { state: string; stateFull: string; countryLabel: string; count: number; lat: number; lng: number }
   >();
   for (const sec of LISTING_SECTIONS) {
     if (!sec.stateFull || !sec.state) continue;
-    const prev = stateMap.get(sec.stateFull);
+    const countryLabel = countryFullName(resolveCountry(sec));
+    const mapKey = `${sec.stateFull}|${countryLabel}`;
+    const prev = stateMap.get(mapKey);
     if (prev) {
       prev.count += sec.listings.length;
     } else {
-      stateMap.set(sec.stateFull, {
+      stateMap.set(mapKey, {
         state: sec.state,
         stateFull: sec.stateFull,
+        countryLabel,
         count: sec.listings.length,
         lat: sec.lat ?? 39.8283,
         lng: sec.lng ?? -98.5795,
@@ -291,9 +440,9 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
   let sIdx = 0;
   for (const st of stateMap.values()) {
     entries.push({
-      id: `state-${st.state.toLowerCase()}`,
-      name: `${st.stateFull}, United States`,
-      subtitle: `Statewide · ${st.count} stays available`,
+      id: `state-${st.countryLabel.toLowerCase().replace(/\s+/g, "-")}-${st.state.toLowerCase()}`,
+      name: `${st.stateFull}, ${st.countryLabel}`,
+      subtitle: `Regionwide · ${st.count} stays available`,
       query: st.stateFull,
       kind: "state",
       count: st.count,
@@ -303,18 +452,18 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
     });
   }
 
-  // 3. Regions (West Coast, Northeast, Southeast, Mountain West, South, Midwest, Hawaii, Pacific Northwest)
-  const regionMap = new Map<string, { count: number; lat: number; lng: number }>();
+  // 3. US Regions
+  const regionMap = new Map<string, { countryLabel: string; count: number; lat: number; lng: number }>();
   for (const sec of LISTING_SECTIONS) {
-    if (!sec.region) continue;
+    if (!sec.region || resolveCountry(sec) !== "USA") continue;
     const prev = regionMap.get(sec.region);
     if (prev) prev.count += sec.listings.length;
-    else regionMap.set(sec.region, { count: sec.listings.length, lat: sec.lat ?? 39.8, lng: sec.lng ?? -98.5 });
+    else regionMap.set(sec.region, { countryLabel: "USA", count: sec.listings.length, lat: sec.lat ?? 39.8, lng: sec.lng ?? -98.5 });
   }
   for (const [region, info] of regionMap.entries()) {
     entries.push({
       id: `region-${region.toLowerCase().replace(/\s+/g, "-")}`,
-      name: `${region}, USA`,
+      name: `${region}, ${info.countryLabel}`,
       subtitle: `Explore ${info.count} homes across the ${region}`,
       query: region,
       kind: "region",
@@ -325,13 +474,15 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
     });
   }
 
-  // 4. Individual Neighborhoods extracted from listing titles (e.g. Beverly Hills, Santa Monica, South Beach, Snowmass Village)
+  // 4. Individual Neighborhoods extracted from listing titles
   for (const sec of LISTING_SECTIONS) {
+    const c = resolveCountry(sec);
+    const countryLabel = countryFullName(c);
     for (const l of sec.listings) {
       const m = l.title.match(/\bin\s+(.+)$/i);
       if (!m) continue;
       const hood = m[1].trim();
-      const key = `hood:${hood.toLowerCase()}`;
+      const key = `hood:${hood.toLowerCase()}:${c}`;
       if (
         seen.has(key) ||
         hood.toLowerCase() === (sec.city ?? "").toLowerCase() ||
@@ -342,8 +493,8 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
       seen.add(key);
       entries.push({
         id: `hood-${l.id}`,
-        name: `${hood}, ${sec.state ?? "USA"}`,
-        subtitle: `Neighborhood in ${sec.city ?? "USA"}`,
+        name: `${hood}, ${c === "USA" ? sec.state ?? "USA" : countryLabel}`,
+        subtitle: `${c === "Australia" ? "Suburb" : "Neighborhood"} in ${sec.city ?? countryLabel}`,
         query: hood,
         kind: "neighborhood",
         count: 1,
@@ -355,19 +506,24 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
   }
 
   if (!q) {
+    const grandTotal = usTotal + auTotal + ukTotal + deTotal;
     return [
       {
-        id: "usa-all",
-        name: "Explore all USA",
-        subtitle: `All ${LISTING_SECTIONS.reduce((a, s) => a + s.listings.length, 0)} homes across 16 US cities`,
+        id: "all-destinations",
+        name: "Explore all destinations",
+        subtitle: `${grandTotal} homes across USA, Australia, UK & Germany`,
         query: "",
         kind: "region",
-        count: LISTING_SECTIONS.reduce((a, s) => a + s.listings.length, 0),
+        count: grandTotal,
         lat: 39.8283,
         lng: -98.5795,
         icon: "/sites/airbnb/icons/dest-nearby.webp",
       },
-      ...entries.filter((e) => e.kind === "city").slice(0, 9),
+      entries[0], // United States
+      entries[1], // Australia
+      entries[2], // United Kingdom
+      entries[3], // Germany
+      ...entries.filter((e) => e.id === "city-popular-homes-in-los-angeles" || e.id === "city-stay-in-new-york" || e.id === "city-popular-homes-in-sydney" || e.id === "city-popular-homes-in-london" || e.id === "city-popular-homes-in-berlin"),
     ];
   }
 
@@ -439,11 +595,16 @@ function hashString(input: string): number {
   return h;
 }
 
-function parseLocationMeta(title: string, sectionHeading: string): {
+function parseLocationMeta(
+  item: ListingItem,
+  section: ListingSection
+): {
   city: string;
   country: string;
   propertyType: string;
 } {
+  const title = item.title;
+  const sectionHeading = section.heading;
   const parts = title.split(" in ");
   const hasInPattern = parts.length >= 2;
   const propertyType = hasInPattern
@@ -457,15 +618,45 @@ function parseLocationMeta(title: string, sectionHeading: string): {
   const city = (
     hasInPattern
       ? parts[1]
-      : sectionHeading.replace(
-          /^(Places to stay in |Homes in |Check out homes in |Popular homes in |Stay in |Cabins in |Available in |Weekend getaways in )/i,
+      : item.city ||
+        section.city ||
+        sectionHeading.replace(
+          /^(Places to stay in |Homes in |Check out homes in |Popular homes in |Stay in |Cabins in |Available in |Weekend getaways in |Beach homes in |Coastal retreats in |Waterfront stays in |Tropical stays in |Beachfront stays in |Wine country homes in |Island villas in )/i,
           ""
         )
-  ).replace(/,\s*[A-Z]{2}$/, "");
+  ).replace(/,\s*[A-Z]{2,3}$/, "");
+
+  const detected = resolveCountry(item) !== "USA" ? resolveCountry(item) : resolveCountry(section);
+  const countryBase = countryFullName(detected);
+  const stateFull = item.stateFull || section.stateFull;
+
+  if (stateFull) {
+    const label =
+      stateFull.toLowerCase() === city.toLowerCase()
+        ? countryBase
+        : `${stateFull}, ${countryBase}`;
+    return {
+      city,
+      country: label,
+      propertyType,
+    };
+  }
 
   const lower = `${city} ${sectionHeading}`.toLowerCase();
-  let state = "United States";
-  if (lower.includes("los angeles") || lower.includes("san francisco") || lower.includes("san diego") || lower.includes("lake tahoe") || lower.includes("homewood") || lower.includes("carnelian") || lower.includes("beverly") || lower.includes("santa monica") || lower.includes("hollywood") || lower.includes("incline")) {
+  let state = countryBase;
+  if (lower.includes("sydney") || lower.includes("bondi") || lower.includes("byron")) {
+    state = "New South Wales, Australia";
+  } else if (lower.includes("melbourne") || lower.includes("fitzroy") || lower.includes("st kilda")) {
+    state = "Victoria, Australia";
+  } else if (lower.includes("brisbane") || lower.includes("gold coast") || lower.includes("noosa") || lower.includes("cairns") || lower.includes("whitsunday")) {
+    state = "Queensland, Australia";
+  } else if (lower.includes("perth") || lower.includes("margaret river") || lower.includes("fremantle")) {
+    state = "Western Australia, Australia";
+  } else if (lower.includes("adelaide") || lower.includes("glenelg")) {
+    state = "South Australia, Australia";
+  } else if (lower.includes("hobart") || lower.includes("tasmania") || lower.includes("bruny")) {
+    state = "Tasmania, Australia";
+  } else if (lower.includes("los angeles") || lower.includes("san francisco") || lower.includes("san diego") || lower.includes("lake tahoe") || lower.includes("homewood") || lower.includes("carnelian") || lower.includes("beverly") || lower.includes("santa monica") || lower.includes("hollywood") || lower.includes("incline")) {
     state = "California, United States";
   } else if (lower.includes("new york") || lower.includes("bronx") || lower.includes("brooklyn") || lower.includes("manhattan")) {
     state = "New York, United States";
@@ -520,10 +711,7 @@ export function getRoomById(id: string): RoomDetail | null {
     if (idx === -1) continue;
     const item = section.listings[idx];
     const h = hashString(item.id);
-    const { city, country, propertyType } = parseLocationMeta(
-      item.title,
-      section.heading
-    );
+    const { city, country, propertyType } = parseLocationMeta(item, section);
     const host = HOSTS[h % HOSTS.length];
     const adj = ADJECTIVES[(h >> 2) % ADJECTIVES.length];
 

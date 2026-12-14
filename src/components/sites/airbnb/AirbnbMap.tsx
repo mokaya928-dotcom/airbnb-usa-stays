@@ -154,8 +154,12 @@ export function AirbnbMap({
 
       // Fit bounds cleanly when listings set changes (if user hasn't manually dragged)
       if (!userMovedRef.current && valid.length > 0) {
-        const mainland = valid.filter((v) => v.lng! > -130);
-        const target = mainland.length > 0 && valid.length > 20 ? mainland : valid;
+        const allUs = valid.every((v) => v.lng! < -50);
+        const mainlandUs = allUs ? valid.filter((v) => v.lng! > -130) : valid;
+        const target =
+          allUs && mainlandUs.length > 0 && valid.length > 20
+            ? mainlandUs
+            : valid;
         const bounds = L.latLngBounds(target.map((v) => [v.lat!, v.lng!]));
         map.fitBounds(bounds, { padding: [48, 48], maxZoom: 12 });
       }
@@ -224,8 +228,12 @@ export function AirbnbMap({
     );
     if (valid.length === 0) return;
     userMovedRef.current = false;
-    const mainland = valid.filter((v) => v.lng! > -130);
-    const target = mainland.length > 0 && valid.length > 20 ? mainland : valid;
+    const allUs = valid.every((v) => v.lng! < -50);
+    const mainlandUs = allUs ? valid.filter((v) => v.lng! > -130) : valid;
+    const target =
+      allUs && mainlandUs.length > 0 && valid.length > 20
+        ? mainlandUs
+        : valid;
     const bounds = L.latLngBounds(target.map((v) => [v.lat!, v.lng!]));
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 12, animate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps

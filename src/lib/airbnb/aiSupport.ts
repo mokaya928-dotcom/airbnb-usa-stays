@@ -78,6 +78,76 @@ const US_LOCATIONS = [
   "southeast",
   "midwest",
   "mountain west",
+  "australia",
+  "sydney",
+  "bondi",
+  "bondi beach",
+  "melbourne",
+  "brisbane",
+  "gold coast",
+  "surfers paradise",
+  "burleigh heads",
+  "byron bay",
+  "perth",
+  "adelaide",
+  "hobart",
+  "tasmania",
+  "cairns",
+  "port douglas",
+  "noosa",
+  "sunshine coast",
+  "margaret river",
+  "whitsundays",
+  "airlie beach",
+  "hamilton island",
+  "shoalhaven",
+  "jervis bay",
+  "wyong",
+  "central coast",
+  "canberra",
+  "australian capital territory",
+  "busselton",
+  "new south wales",
+  "nsw",
+  "victoria",
+  "queensland",
+  "qld",
+  "western australia",
+  "south australia",
+  "united kingdom",
+  "uk",
+  "england",
+  "scotland",
+  "london",
+  "edinburgh",
+  "manchester",
+  "cotswolds",
+  "bath",
+  "cornwall",
+  "lake district",
+  "windermere",
+  "brighton",
+  "oxford",
+  "liverpool",
+  "york",
+  "bristol",
+  "germany",
+  "berlin",
+  "munich",
+  "hamburg",
+  "frankfurt",
+  "cologne",
+  "dresden",
+  "heidelberg",
+  "black forest",
+  "freiburg",
+  "stuttgart",
+  "dusseldorf",
+  "düsseldorf",
+  "leipzig",
+  "bavaria",
+  "garmisch",
+  "bavarian alps",
 ];
 
 function extractRoomIdFromPath(pathname?: string): string | null {
@@ -144,6 +214,20 @@ function detectLocation(lower: string): string | null {
       if (loc === "manhattan" || loc === "brooklyn") return "New York";
       if (loc === "oahu" || loc === "hawaii") return "Honolulu";
       if (loc === "phoenix") return "Scottsdale";
+      if (loc === "bondi" || loc === "bondi beach") return "Sydney";
+      if (loc === "surfers paradise" || loc === "burleigh heads") return "Gold Coast";
+      if (loc === "port douglas") return "Cairns";
+      if (loc === "sunshine coast") return "Noosa";
+      if (loc === "airlie beach" || loc === "hamilton island") return "Whitsundays";
+      if (loc === "jervis bay") return "Shoalhaven";
+      if (loc === "central coast") return "Wyong";
+      if (loc === "australian capital territory") return "Canberra";
+      if (loc === "nsw") return "New South Wales";
+      if (loc === "qld") return "Queensland";
+      if (loc === "windermere") return "Lake District";
+      if (loc === "freiburg") return "Black Forest";
+      if (loc === "garmisch") return "Bavarian Alps";
+      if (loc === "dusseldorf") return "Düsseldorf";
       return loc;
     }
   }
@@ -239,7 +323,7 @@ export function generateAiSupportReply(input: AiChatRequest): AiChatResponse {
 
     if (picks.length > 0) {
       return {
-        reply: `Here are some of our best-value USA stays${loc ? ` in ${loc}` : ""}${maxPrice ? ` under $${maxPrice}/night` : ""} — tap any listing to see full photos and live availability:`,
+        reply: `Here are some of our best-value stays${loc ? ` in ${loc}` : ""}${maxPrice ? ` under $${maxPrice}/night` : ""} — tap any listing to see full photos and live availability:`,
         recommendations: picks,
         quickReplies: [
           "Show luxury stays",
@@ -274,13 +358,13 @@ export function generateAiSupportReply(input: AiChatRequest): AiChatResponse {
 
     return {
       reply:
-        "I'd love to help you book! Which US city are you heading to, what dates are you thinking, and how many guests are traveling? I can pull up matching stays immediately or connect you with a live agent.",
+        "I'd love to help you book! Which city across the USA, Australia, United Kingdom, or Germany are you heading to, what dates are you thinking, and how many guests are traveling?",
       recommendations: [],
       quickReplies: [
+        "Stays in London",
+        "Stays in Berlin",
+        "Stays in Sydney",
         "Stays in Miami",
-        "Stays in New York",
-        "Stays in Los Angeles",
-        "Talk to a live agent",
       ],
       suggestHandoff: historyLen >= 3,
       roomContext,
@@ -310,7 +394,7 @@ export function generateAiSupportReply(input: AiChatRequest): AiChatResponse {
 
     return {
       reply:
-        "Most of our 224 USA Superhost homes feature **contactless self check-in** (3:00 PM check-in / 11:00 AM check-out), fast Wi-Fi, full kitchens, and free or dedicated parking. If you need early check-in, pet-friendly confirmation, or specific accessibility features, I can connect you with our live team right now.",
+        "Most of our 500+ verified Superhost homes across the USA, Australia, UK, and Germany feature **contactless self check-in** (3:00 PM check-in / 11:00 AM check-out), fast Wi-Fi, full kitchens, and free or dedicated parking. If you need early check-in, pet-friendly confirmation, or specific accessibility features, I can connect you with our live team right now.",
       recommendations: [],
       quickReplies: [
         "Find stays in Austin",
@@ -371,7 +455,7 @@ export function generateAiSupportReply(input: AiChatRequest): AiChatResponse {
     if (picks.length > 0) {
       const labelParts: string[] = [];
       if (category !== "homes") labelParts.push(category);
-      else labelParts.push("USA stays");
+      else labelParts.push("stays");
       if (detectedLoc) labelParts.push(`in ${detectedLoc}`);
       if (maxPrice) labelParts.push(`under $${maxPrice}/night`);
       if (minPrice) labelParts.push(`from $${minPrice}/night`);
@@ -390,13 +474,13 @@ export function generateAiSupportReply(input: AiChatRequest): AiChatResponse {
     }
 
     return {
-      reply: `I didn't find an exact match for that filter, but we cover 28 major US hubs (Los Angeles, New York, Miami, Las Vegas, Orlando, Denver, Atlanta, Dallas, Houston, Washington D.C., Austin, Chicago, Honolulu, Seattle, Nashville, and more) plus 50-state map search! Want to try another city or connect with a live agent to source the perfect stay?`,
+      reply: `I didn't find an exact match for that filter, but we cover 64 major cities across the USA (28 hubs), Australia (12 hubs), United Kingdom (12 hubs: London, Edinburgh, Manchester, Cotswolds, Bath, Cornwall, Lake District, Brighton, Oxford, Liverpool, York, Bristol), and Germany (12 hubs: Berlin, Munich, Hamburg, Frankfurt, Cologne, Dresden, Heidelberg, Black Forest, Stuttgart, Düsseldorf, Leipzig, Bavarian Alps)!`,
       recommendations: [],
       quickReplies: [
+        "Stays in London",
+        "Stays in Berlin",
+        "Stays in Sydney",
         "Stays in Miami",
-        "Stays in New York",
-        "Stays in Los Angeles",
-        "Talk to a live agent",
       ],
       suggestHandoff: true,
       roomContext,
@@ -422,13 +506,13 @@ export function generateAiSupportReply(input: AiChatRequest): AiChatResponse {
 
     return {
       reply:
-        "Hi there! 👋 Welcome to **Customer Support**. I'm your AI booking assistant—I can recommend verified USA homes, boutique hotels, or experiences, answer pricing & policy questions, or hand you straight over to a live agent anytime. Where are you planning to stay?",
+        "Hi there! 👋 Welcome to **Customer Support**. I'm your AI booking assistant—I can recommend verified homes, boutique hotels, or experiences across the **USA, Australia, UK, and Germany**, answer pricing & policy questions, or hand you straight over to a live agent anytime. Where are you planning to stay?",
       recommendations: [],
       quickReplies: [
+        "Stays in London",
+        "Stays in Berlin",
+        "Stays in Sydney",
         "Stays in Miami",
-        "Stays in New York",
-        "Stays under $220",
-        "Talk to a live agent",
       ],
       suggestHandoff: false,
       roomContext,

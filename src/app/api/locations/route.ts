@@ -34,7 +34,7 @@ async function queryUsGeocoder(q: string): Promise<LocationSuggestion[]> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 2500);
   try {
-    const url = `https://nominatim.openstreetmap.org/search?countrycodes=us&format=json&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`;
+    const url = `https://nominatim.openstreetmap.org/search?countrycodes=us,au,gb,de&format=json&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`;
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
@@ -50,6 +50,23 @@ async function queryUsGeocoder(q: string): Promise<LocationSuggestion[]> {
 
     rows.forEach((row, idx) => {
       const addr = row.address ?? {};
+      const cc = addr.country_code?.toLowerCase();
+      const countryName =
+        cc === "au"
+          ? "Australia"
+          : cc === "gb"
+            ? "United Kingdom"
+            : cc === "de"
+              ? "Germany"
+              : "United States";
+      const postcodePrefix =
+        cc === "au"
+          ? "AU Postcode"
+          : cc === "gb"
+            ? "UK Postcode"
+            : cc === "de"
+              ? "DE PLZ"
+              : "US ZIP";
       const locality =
         addr.city ||
         addr.town ||
@@ -57,13 +74,15 @@ async function queryUsGeocoder(q: string): Promise<LocationSuggestion[]> {
         addr.hamlet ||
         addr.county ||
         row.display_name.split(",")[0]?.trim();
-      const state = addr.state || "United States";
+      const state = addr.state || countryName;
       if (!locality) return;
 
       const label =
         locality.toLowerCase() === state.toLowerCase()
-          ? `${state}, United States`
-          : `${locality}, ${state}`;
+          ? `${state}, ${countryName}`
+          : cc === "us" || !cc
+            ? `${locality}, ${state}`
+            : `${locality}, ${state}, ${countryName}`;
       const key = label.toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
@@ -72,8 +91,8 @@ async function queryUsGeocoder(q: string): Promise<LocationSuggestion[]> {
         id: `geo-${row.place_id}`,
         name: label,
         subtitle: addr.postcode
-          ? `US ZIP ${addr.postcode} · Explore stays & map`
-          : `United States · Explore stays & map`,
+          ? `${postcodePrefix} ${addr.postcode} · Explore stays & map`
+          : `${countryName} · Explore stays & map`,
         query: locality,
         kind: locality.toLowerCase() === state.toLowerCase() ? "state" : "city",
         count: 8,

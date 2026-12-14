@@ -20,6 +20,13 @@ import {
   type ListingFilters,
 } from "./FiltersModal";
 import { useAirbnbStore } from "./AirbnbStoreProvider";
+import { CURRENCIES } from "@/lib/airbnb/currency";
+import {
+  SUPPORTED_COUNTRIES,
+  countryDisplayLabel,
+  currencyForCountry,
+  type CountryFilter,
+} from "@/lib/airbnb/geo";
 import type { MapBounds } from "@/lib/airbnb/listings";
 import type {
   ListingSection,
@@ -36,9 +43,17 @@ const INITIAL_SEARCH: SearchState = {
 
 interface AirbnbHomePageProps {
   initialSections: ListingSection[];
+  initialCountry?: CountryFilter;
+  detectedCountry?: CountryFilter | null;
+  hasExplicitCountryParam?: boolean;
 }
 
-export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
+export function AirbnbHomePage({
+  initialSections,
+  initialCountry = "all",
+  detectedCountry: serverDetectedCountry = null,
+  hasExplicitCountryParam = false,
+}: AirbnbHomePageProps) {
   const {
     currency,
     setCurrency,
@@ -48,6 +63,10 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
   } = useAirbnbStore();
 
   const [activeCategory, setActiveCategory] = useState<NavCategoryId>("all");
+  const [activeCountry, setActiveCountry] = useState<CountryFilter>(initialCountry);
+  const [detectedCountry, setDetectedCountry] = useState<CountryFilter | null>(
+    serverDetectedCountry
+  );
   const [search, setSearch] = useState<SearchState>(INITIAL_SEARCH);
   const [appliedQuery, setAppliedQuery] = useState("");
   const [appliedCoords, setAppliedCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -69,7 +88,64 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
   const [hostOpen, setHostOpen] = useState(false);
 
   const hasMountedRef = useRef(false);
+  const userChangedCountryRef = useRef(hasExplicitCountryParam);
   const activeFilterCount = countActiveFilters(filters);
+
+  // Client-side geo fallback (for local dev or proxies without CDN IP country headers)
+  useEffect(() => {
+    if (serverDetectedCountry) {
+      // Auto-match currency to server-detected visitor location if user hasn't explicitly chosen one
+      try {
+        const stored = window.localStorage.getItem("airbnb_usa_clone_store_v1");
+        if (!stored) {
+          const code = currencyForCountry(serverDetectedCountry);
+          const match = CURRENCIES.find((c) => c.code === code);
+          if (match) setCurrency(match);
+        }
+      } catch {}
+      return;
+    }
+
+    if (userChangedCountryRef.current) return;
+
+    let cancelled = false;
+    async function detectVisitorLocation() {
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        const res = await fetch(`/api/geo?tz=${encodeURIComponent(tz)}`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          country?: CountryFilter;
+          detected?: boolean;
+        };
+        if (
+          cancelled ||
+          userChangedCountryRef.current ||
+          !data.detected ||
+          !data.country ||
+          data.country === "all"
+        ) {
+          return;
+        }
+        setDetectedCountry(data.country);
+        setActiveCountry(data.country);
+        try {
+          const stored = window.localStorage.getItem("airbnb_usa_clone_store_v1");
+          if (!stored) {
+            const code = currencyForCountry(data.country);
+            const match = CURRENCIES.find((c) => c.code === code);
+            if (match) setCurrency(match);
+          }
+        } catch {}
+      } catch {
+        // ignore geo detection errors
+      }
+    }
+    void detectVisitorLocation();
+    return () => {
+      cancelled = true;
+    };
+  }, [serverDetectedCountry, setCurrency]);
 
   useEffect(() => {
     if (!hasMountedRef.current) {
@@ -87,6 +163,9 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
         const params = new URLSearchParams();
         if (activeCategory !== "all") {
           params.set("category", activeCategory);
+        }
+        if (activeCountry !== "all") {
+          params.set("country", activeCountry);
         }
         if (appliedQuery) {
           params.set("q", appliedQuery);
@@ -139,7 +218,7 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
     void loadFilteredListings();
 
     return () => controller.abort();
-  }, [activeCategory, appliedQuery, appliedCoords, mapBounds, filters, reloadNonce]);
+  }, [activeCategory, activeCountry, appliedQuery, appliedCoords, mapBounds, filters, reloadNonce]);
 
   const toggleWishlistById = (id: string) => {
     const found =
@@ -150,7 +229,9 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
   };
 
   const handleResetAll = () => {
+    userChangedCountryRef.current = true;
     setActiveCategory("all");
+    setActiveCountry("all");
     setSearch(INITIAL_SEARCH);
     setAppliedQuery("");
     setAppliedCoords(null);
@@ -161,9 +242,22 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const handleSelectCountry = (next: CountryFilter) => {
+    userChangedCountryRef.current = true;
+    setActiveCountry(next);
+    setMapBounds(null);
+    setAppliedQuery("");
+    setAppliedCoords(null);
+    setSearch((s) => ({ ...s, destination: "" }));
+  };
+
   const handleExecuteSearch = (override?: { query: string; lat?: number; lng?: number }) => {
     const q = (override ? override.query : search.destination).trim();
     setMapBounds(null);
+    if (q) {
+      userChangedCountryRef.current = true;
+      setActiveCountry("all");
+    }
     setAppliedQuery(q);
     setAppliedCoords(
       override && typeof override.lat === "number" && typeof override.lng === "number"
@@ -212,8 +306,11 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
                   <h1 className="text-[15px] font-semibold text-[#222222]">
-                    {flatVisibleListings.length} USA stay
-                    {flatVisibleListings.length === 1 ? "" : "s"}
+                    {flatVisibleListings.length}{" "}
+                    {activeCountry === "all"
+                      ? "verified"
+                      : countryDisplayLabel(activeCountry)}{" "}
+                    stay{flatVisibleListings.length === 1 ? "" : "s"}
                     {appliedQuery ? ` in ${appliedQuery}` : ""}
                     {mapBounds ? " in map area" : ""}
                   </h1>
@@ -221,7 +318,27 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
                     Hover a listing to highlight it on the map, or click any price pin.
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Filter by country"
+                    className="inline-flex flex-wrap items-center p-1 rounded-full bg-[#F7F7F7] border border-[#EBEBEB]"
+                  >
+                    {SUPPORTED_COUNTRIES.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectCountry(opt.id)}
+                        className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
+                          activeCountry === opt.id
+                            ? "bg-[#222222] text-white shadow-xs"
+                            : "text-[#6A6A6A] hover:text-[#222222]"
+                        }`}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setFiltersOpen(true)}
@@ -239,10 +356,11 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
                       </span>
                     )}
                   </button>
-                  {(appliedQuery || mapBounds || activeFilterCount > 0) && (
+                  {(appliedQuery || mapBounds || activeFilterCount > 0 || activeCountry !== "all") && (
                     <button
                       type="button"
                       onClick={() => {
+                        setActiveCountry("all");
                         setAppliedQuery("");
                         setAppliedCoords(null);
                         setMapBounds(null);
@@ -327,39 +445,70 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
           {/* Compact Utility Filter Bar */}
           {mobileTab !== "wishlists" && (
             <div className="px-6 min-[950px]:px-10 min-[1200px]:px-12 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-[13px] text-[#6A6A6A]">
-                {appliedQuery ? (
-                  <>
-                    Showing{" "}
-                    <span className="font-semibold text-[#222222]">
-                      {flatVisibleListings.length}
-                    </span>{" "}
-                    USA stays for{" "}
-                    <span className="font-semibold text-[#222222]">
-                      &ldquo;{appliedQuery}&rdquo;
-                    </span>
-                  </>
-                ) : activeFilterCount > 0 ? (
-                  <>
-                    Filtered to{" "}
-                    <span className="font-semibold text-[#222222]">
-                      {flatVisibleListings.length}
-                    </span>{" "}
-                    matching USA stays
-                  </>
-                ) : (
-                  <>
-                    Explore{" "}
-                    <span className="font-semibold text-[#222222]">
-                      {flatVisibleListings.length}
-                    </span>{" "}
-                    top-rated USA stays · All fees included
-                  </>
-                )}
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  role="group"
+                  aria-label="Filter by country"
+                  className="inline-flex flex-wrap items-center p-1 rounded-full bg-[#F7F7F7] border border-[#EBEBEB]"
+                >
+                  {SUPPORTED_COUNTRIES.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectCountry(opt.id)}
+                      className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                        activeCountry === opt.id
+                          ? "bg-[#222222] text-white shadow-xs"
+                          : "text-[#6A6A6A] hover:text-[#222222]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="text-[13px] text-[#6A6A6A]">
+                  {appliedQuery ? (
+                    <>
+                      Showing{" "}
+                      <span className="font-semibold text-[#222222]">
+                        {flatVisibleListings.length}
+                      </span>{" "}
+                      stays for{" "}
+                      <span className="font-semibold text-[#222222]">
+                        &ldquo;{appliedQuery}&rdquo;
+                      </span>
+                    </>
+                  ) : activeFilterCount > 0 ? (
+                    <>
+                      Filtered to{" "}
+                      <span className="font-semibold text-[#222222]">
+                        {flatVisibleListings.length}
+                      </span>{" "}
+                      matching{" "}
+                      {activeCountry === "all"
+                        ? ""
+                        : countryDisplayLabel(activeCountry)}{" "}
+                      stays
+                    </>
+                  ) : (
+                    <>
+                      Explore{" "}
+                      <span className="font-semibold text-[#222222]">
+                        {flatVisibleListings.length}
+                      </span>{" "}
+                      top-rated {countryDisplayLabel(activeCountry)} stays
+                      {detectedCountry && detectedCountry === activeCountry
+                        ? " (auto-matched to your location)"
+                        : ""}{" "}
+                      · All fees included
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                {(appliedQuery || activeFilterCount > 0) && (
+                {(appliedQuery || activeFilterCount > 0 || activeCountry !== "all") && (
                   <button
                     type="button"
                     onClick={handleResetAll}
@@ -452,14 +601,14 @@ export function AirbnbHomePage({ initialSections }: AirbnbHomePageProps) {
                 No exact matches found
               </h2>
               <p className="text-[14px] text-[#6A6A6A] mb-6">
-                Try adjusting your filters or searching another US city.
+                Try adjusting your filters or searching another city across the USA, Australia, UK, or Germany.
               </p>
               <button
                 type="button"
                 onClick={handleResetAll}
                 className="px-5 py-2.5 rounded-[8px] border border-[#222222] text-[14px] font-semibold text-[#222222] hover:bg-[#F7F7F7] cursor-pointer"
               >
-                Show all USA stays
+                Show all stays
               </button>
             </div>
           )}

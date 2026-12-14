@@ -86,6 +86,62 @@ export const SUGGESTED_DESTINATIONS: SuggestedDestination[] = [
     "subtitle": "For mountain getaways",
     "icon": "/sites/airbnb/icons/dest-palmbeach.webp",
     "query": "Aspen"
+  },
+  {
+    "id": "sydney",
+    "name": "Sydney, Australia",
+    "subtitle": "For iconic harbour & Bondi Beach",
+    "icon": "/sites/airbnb/icons/dest-mombasa.webp",
+    "query": "Sydney"
+  },
+  {
+    "id": "melbourne",
+    "name": "Melbourne, Australia",
+    "subtitle": "For laneway coffee & coastal drives",
+    "icon": "/sites/airbnb/icons/dest-dar.webp",
+    "query": "Melbourne"
+  },
+  {
+    "id": "byron-bay",
+    "name": "Byron Bay, Australia",
+    "subtitle": "For surf beaches & rainforest retreats",
+    "icon": "/sites/airbnb/icons/dest-palmbeach.webp",
+    "query": "Byron Bay"
+  },
+  {
+    "id": "gold-coast",
+    "name": "Gold Coast, Australia",
+    "subtitle": "For golden beaches & oceanfront villas",
+    "icon": "/sites/airbnb/icons/dest-capetown.webp",
+    "query": "Gold Coast"
+  },
+  {
+    "id": "london",
+    "name": "London, United Kingdom",
+    "subtitle": "For historic charm & iconic neighborhoods",
+    "icon": "/sites/airbnb/icons/dest-dar.webp",
+    "query": "London"
+  },
+  {
+    "id": "edinburgh",
+    "name": "Edinburgh, United Kingdom",
+    "subtitle": "For castle views & cobblestone streets",
+    "icon": "/sites/airbnb/icons/dest-nakuru.webp",
+    "query": "Edinburgh"
+  },
+  {
+    "id": "berlin",
+    "name": "Berlin, Germany",
+    "subtitle": "For vibrant culture, design & history",
+    "icon": "/sites/airbnb/icons/dest-nairobi.webp",
+    "query": "Berlin"
+  },
+  {
+    "id": "munich",
+    "name": "Munich, Germany",
+    "subtitle": "For Bavarian charm & alpine gateways",
+    "icon": "/sites/airbnb/icons/dest-palmbeach.webp",
+    "query": "Munich"
   }
 ];
 

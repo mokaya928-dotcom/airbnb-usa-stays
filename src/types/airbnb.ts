@@ -29,6 +29,7 @@ export interface ListingItem {
   state?: string;
   stateFull?: string;
   region?: string;
+  country?: string;
   lat?: number;
   lng?: number;
 }
@@ -42,6 +43,7 @@ export interface ListingSection {
   state?: string;
   stateFull?: string;
   region?: string;
+  country?: string;
   lat?: number;
   lng?: number;
   listings: ListingItem[];
@@ -85,7 +87,7 @@ export interface FooterColumn {
 }
 
 export interface CurrencyOption {
-  code: "KES" | "USD" | "EUR" | "GBP";
+  code: "KES" | "USD" | "AUD" | "EUR" | "GBP";
   name: string;
   symbol: string;
   rateFromKes: number;
