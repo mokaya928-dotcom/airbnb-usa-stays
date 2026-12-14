@@ -122,6 +122,21 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const hasActiveFilter = Boolean(
+    query ||
+      bounds ||
+      geoFocus ||
+      minPrice ||
+      maxPrice ||
+      bedrooms ||
+      beds ||
+      baths ||
+      guestFavoriteOnly ||
+      propertyType ||
+      (amenities && amenities.length > 0)
+  );
+  const perSectionLimit = hasActiveFilter ? 48 : 12;
+
   let sections = getListingSections({
     category: rawCategory,
     country,
@@ -136,6 +151,7 @@ export async function GET(request: NextRequest) {
     guestFavoriteOnly,
     propertyType,
     amenities,
+    perSectionLimit,
   });
 
   // If user searched any US or Australian town/city/postcode not in the pre-scraped hubs, geocode it live!

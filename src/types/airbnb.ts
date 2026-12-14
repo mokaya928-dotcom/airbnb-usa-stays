@@ -22,6 +22,9 @@ export interface ListingItem {
   rating: string;
   reviewCount?: number;
   isGuestFavorite: boolean;
+  bedrooms?: number;
+  beds?: number;
+  baths?: number;
   image: string;
   photos?: string[];
   href: string;
@@ -46,6 +49,7 @@ export interface ListingSection {
   country?: string;
   lat?: number;
   lng?: number;
+  totalCount?: number;
   listings: ListingItem[];
 }
 

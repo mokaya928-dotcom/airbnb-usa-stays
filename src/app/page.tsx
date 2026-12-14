@@ -29,7 +29,10 @@ export default async function Home({ searchParams }: HomeProps) {
     initialCountry = headerGeo.country;
   }
 
-  const initialSections = getListingSections({ country: initialCountry });
+  const initialSections = getListingSections({
+    country: initialCountry,
+    perSectionLimit: 12,
+  });
 
   return (
     <AirbnbHomePage

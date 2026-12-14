@@ -7,6 +7,9 @@ import {
 } from "@/lib/airbnb/listings";
 import { RoomDetailPage } from "@/components/sites/airbnb/RoomDetailPage";
 
+export const dynamicParams = true;
+export const revalidate = 3600;
+
 export function generateStaticParams() {
   return getAllListingIds().map((id) => ({ id }));
 }

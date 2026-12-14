@@ -32,6 +32,7 @@ export function ListingCard({
             src={listing.image}
             alt={listing.title}
             loading="lazy"
+            referrerPolicy="no-referrer"
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
         </Link>

@@ -30,6 +30,7 @@ type SortKey = "recommended" | "guest-favorite" | "price-asc" | "price-desc" | "
 export function CollectionPage({ section }: CollectionPageProps) {
   const [currency, setCurrency] = useState<CurrencyOption>(CURRENCIES[0]);
   const [sort, setSort] = useState<SortKey>("recommended");
+  const [visibleCount, setVisibleCount] = useState(24);
   const [showMap, setShowMap] = useState(true);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(() => new Set());
@@ -62,6 +63,11 @@ export function CollectionPage({ section }: CollectionPageProps) {
     }
     return items;
   }, [section.listings, sort]);
+
+  const paginatedListings = useMemo(
+    () => displayedListings.slice(0, visibleCount),
+    [displayedListings, visibleCount]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#222222]">
@@ -177,25 +183,45 @@ export function CollectionPage({ section }: CollectionPageProps) {
 
         {showMap ? (
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_44%] gap-6 items-start">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-7">
-              {displayedListings.map((listing) => (
-                <div
-                  key={listing.id}
-                  onMouseEnter={() => setHoveredId(listing.id)}
-                  onMouseLeave={() => setHoveredId(null)}
-                >
-                  <ListingCard
-                    listing={listing}
-                    currency={currency}
-                    isWishlisted={wishlistedIds.has(listing.id)}
-                    onToggleWishlist={toggleWishlist}
-                  />
+            <div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-7">
+                {paginatedListings.map((listing) => (
+                  <div
+                    key={listing.id}
+                    onMouseEnter={() => setHoveredId(listing.id)}
+                    onMouseLeave={() => setHoveredId(null)}
+                  >
+                    <ListingCard
+                      listing={listing}
+                      currency={currency}
+                      isWishlisted={wishlistedIds.has(listing.id)}
+                      onToggleWishlist={toggleWishlist}
+                    />
+                  </div>
+                ))}
+              </div>
+              {visibleCount < displayedListings.length && (
+                <div className="mt-8 flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((n) => n + 24)}
+                    className="px-6 py-3 rounded-[10px] bg-[#222222] hover:bg-black text-white text-[14px] font-semibold cursor-pointer"
+                  >
+                    Show more ({displayedListings.length - visibleCount} remaining)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(displayedListings.length)}
+                    className="px-5 py-3 rounded-[10px] border border-[#222222] text-[#222222] hover:bg-[#F7F7F7] text-[14px] font-semibold cursor-pointer"
+                  >
+                    Show all {displayedListings.length}
+                  </button>
                 </div>
-              ))}
+              )}
             </div>
             <div className="h-[400px] lg:h-[640px] lg:sticky lg:top-[104px] rounded-[16px] overflow-hidden border border-[#EBEBEB]">
               <AirbnbMap
-                listings={displayedListings}
+                listings={paginatedListings}
                 currency={currency}
                 hoveredId={hoveredId}
                 wishlistedIds={wishlistedIds}
@@ -204,16 +230,36 @@ export function CollectionPage({ section }: CollectionPageProps) {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 min-[744px]:grid-cols-3 min-[950px]:grid-cols-4 min-[1280px]:grid-cols-5 gap-x-5 gap-y-8">
-            {displayedListings.map((listing) => (
-              <ListingCard
-                key={listing.id}
-                listing={listing}
-                currency={currency}
-                isWishlisted={wishlistedIds.has(listing.id)}
-                onToggleWishlist={toggleWishlist}
-              />
-            ))}
+          <div>
+            <div className="grid grid-cols-2 min-[744px]:grid-cols-3 min-[950px]:grid-cols-4 min-[1280px]:grid-cols-5 gap-x-5 gap-y-8">
+              {paginatedListings.map((listing) => (
+                <ListingCard
+                  key={listing.id}
+                  listing={listing}
+                  currency={currency}
+                  isWishlisted={wishlistedIds.has(listing.id)}
+                  onToggleWishlist={toggleWishlist}
+                />
+              ))}
+            </div>
+            {visibleCount < displayedListings.length && (
+              <div className="mt-10 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((n) => n + 30)}
+                  className="px-6 py-3 rounded-[10px] bg-[#222222] hover:bg-black text-white text-[14px] font-semibold cursor-pointer"
+                >
+                  Show more ({displayedListings.length - visibleCount} remaining)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(displayedListings.length)}
+                  className="px-5 py-3 rounded-[10px] border border-[#222222] text-[#222222] hover:bg-[#F7F7F7] text-[14px] font-semibold cursor-pointer"
+                >
+                  Show all {displayedListings.length}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>

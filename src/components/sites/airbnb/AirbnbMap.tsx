@@ -275,6 +275,7 @@ export function AirbnbMap({
               <img
                 src={selectedListing.image}
                 alt={selectedListing.title}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
             </Link>

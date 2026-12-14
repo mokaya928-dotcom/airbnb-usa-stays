@@ -52,64 +52,46 @@ export function getDestinationBySlug(slug: string): DestinationDetail | null {
       (l.headline && l.headline.toLowerCase().includes(titleLower))
   );
 
-  // Category-aligned fallback (including dedicated Australian & US destinations)
+  // Category-aligned fallback across our 83 real state/region sections
   let preferredSectionIds: string[] = [];
-  if (
-    /bruny|hobart|tasmania/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["waterfront-stays-in-hobart", "stay-in-melbourne"];
-  } else if (
-    /crescent head|gerringong|blue mountains|sydney|byron/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["popular-homes-in-sydney", "coastal-retreats-in-byron-bay"];
-  } else if (
-    /hamilton island|whitsunday|cairns|noosa|gold coast|brisbane/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["island-villas-in-whitsundays", "beachfront-stays-in-noosa", "beach-homes-in-gold-coast", "tropical-stays-in-cairns"];
-  } else if (
-    /lancelin|perth|margaret river/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["stay-in-perth", "wine-country-homes-in-margaret-river"];
-  } else if (
-    /moonta bay|streaky bay|adelaide/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["homes-in-adelaide", "stay-in-melbourne"];
-  } else if (
-    /ocean grove|dinner plain|melbourne/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["stay-in-melbourne", "popular-homes-in-sydney"];
-  } else if (
-    /london|keswick|scarborough|sherwood|york|edinburgh|bath|cotswold|cornwall|brighton|oxford|manchester|liverpool|bristol|england|scotland/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["popular-homes-in-london", "stay-in-edinburgh", "cottages-in-cotswolds", "charming-homes-in-york"];
-  } else if (
-    /berlin|munich|hamburg|frankfurt|cologne|dresden|heidelberg|black forest|freiburg|stuttgart|dusseldorf|leipzig|bavaria|germany/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["popular-homes-in-berlin", "stay-in-munich", "waterfront-homes-in-hamburg", "alpine-retreats-in-bavaria"];
+  if (/bruny|hobart|tasmania/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-au-tas", "stays-in-au-vic"];
+  } else if (/crescent head|gerringong|blue mountains|sydney|byron/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-au-nsw", "stays-in-au-qld"];
+  } else if (/hamilton island|whitsunday|cairns|noosa|gold coast|brisbane/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-au-qld", "stays-in-au-nsw"];
+  } else if (/lancelin|perth|margaret river|busselton/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-au-wa"];
+  } else if (/moonta bay|streaky bay|adelaide/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-au-sa", "stays-in-au-vic"];
+  } else if (/ocean grove|dinner plain|melbourne/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-au-vic", "stays-in-au-nsw"];
+  } else if (/london|keswick|scarborough|sherwood|york|edinburgh|bath|cotswold|cornwall|brighton|oxford|manchester|liverpool|bristol|england|scotland|wales/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-uk-lon", "stays-in-uk-sct", "stays-in-uk-sw", "stays-in-uk-yrk"];
+  } else if (/berlin|munich|hamburg|frankfurt|cologne|dresden|heidelberg|black forest|freiburg|stuttgart|dusseldorf|leipzig|bavaria|germany/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-de-be", "stays-in-de-by", "stays-in-de-hh", "stays-in-de-bw"];
   } else if (
     dest.tabId === "beach" ||
     /beach|island|kauai|oahu|honolulu|galveston|daytona|miami|san diego/i.test(`${titleLower} ${subLower}`)
   ) {
-    preferredSectionIds = ["homes-in-miami-beach", "popular-homes-in-los-angeles", "beach-homes-in-gold-coast"];
+    preferredSectionIds = ["stays-in-us-fl", "stays-in-us-hi", "stays-in-us-ca"];
   } else if (
     dest.tabId === "mountains" ||
     /mountain|aspen|tahoe|whistler|cabin|chalet|ski|sedona/i.test(`${titleLower} ${subLower}`)
   ) {
-    preferredSectionIds = ["cabins-in-lake-tahoe", "weekend-getaways-in-aspen"];
+    preferredSectionIds = ["stays-in-us-co", "stays-in-us-ut", "stays-in-us-az"];
   } else if (dest.tabId === "outdoors" || /lake|park|desert/i.test(`${titleLower} ${subLower}`)) {
-    preferredSectionIds = ["cabins-in-lake-tahoe", "stay-in-scottsdale", "available-in-austin"];
-  } else if (
-    /new york|manhattan|jersey|boston|chicago|washington|apartment|condo/i.test(`${titleLower} ${subLower}`)
-  ) {
-    preferredSectionIds = ["stay-in-new-york", "popular-homes-in-nashville"];
+    preferredSectionIds = ["stays-in-us-co", "stays-in-us-az", "stays-in-us-tx"];
+  } else if (/new york|manhattan|jersey|boston|chicago|washington|apartment|condo/i.test(`${titleLower} ${subLower}`)) {
+    preferredSectionIds = ["stays-in-us-ny", "stays-in-us-ma", "stays-in-us-il", "stays-in-us-dc"];
   } else if (/texas|dallas|austin|houston|nashville|charlotte|atlanta|savannah/i.test(`${titleLower} ${subLower}`)) {
-    preferredSectionIds = ["available-in-austin", "popular-homes-in-nashville", "stay-in-scottsdale"];
+    preferredSectionIds = ["stays-in-us-tx", "stays-in-us-tn", "stays-in-us-ga", "stays-in-us-nc"];
   } else {
     preferredSectionIds = [
-      "popular-homes-in-los-angeles",
-      "stay-in-new-york",
-      "popular-homes-in-sydney",
-      "homes-in-miami-beach",
+      "stays-in-us-ca",
+      "stays-in-us-ny",
+      "stays-in-us-fl",
+      "stays-in-us-tx",
     ];
   }
 

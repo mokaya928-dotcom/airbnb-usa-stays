@@ -74,6 +74,7 @@ export function AirbnbHomePage({
   const [filters, setFilters] = useState<ListingFilters>(DEFAULT_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [mapVisibleCount, setMapVisibleCount] = useState(24);
   const [hoveredListingId, setHoveredListingId] = useState<string | null>(null);
 
   const [visibleSections, setVisibleSections] =
@@ -280,6 +281,20 @@ export function AirbnbHomePage({
     [visibleSections]
   );
 
+  const totalMatchingHomes = useMemo(
+    () =>
+      visibleSections.reduce(
+        (sum, s) => sum + (s.totalCount ?? s.listings.length),
+        0
+      ),
+    [visibleSections]
+  );
+
+  const mapPaginatedListings = useMemo(
+    () => flatVisibleListings.slice(0, mapVisibleCount),
+    [flatVisibleListings, mapVisibleCount]
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#222222]">
       <AirbnbHeader
@@ -306,11 +321,11 @@ export function AirbnbHomePage({
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
                   <h1 className="text-[15px] font-semibold text-[#222222]">
-                    {flatVisibleListings.length}{" "}
+                    {totalMatchingHomes.toLocaleString()}{" "}
                     {activeCountry === "all"
                       ? "verified"
                       : countryDisplayLabel(activeCountry)}{" "}
-                    stay{flatVisibleListings.length === 1 ? "" : "s"}
+                    stay{totalMatchingHomes === 1 ? "" : "s"}
                     {appliedQuery ? ` in ${appliedQuery}` : ""}
                     {mapBounds ? " in map area" : ""}
                   </h1>
@@ -378,7 +393,7 @@ export function AirbnbHomePage({
               {/* Mobile inline map */}
               <div className="lg:hidden h-[360px] rounded-[16px] overflow-hidden border border-[#EBEBEB] mb-6">
                 <AirbnbMap
-                  listings={flatVisibleListings}
+                  listings={mapPaginatedListings}
                   currency={currency}
                   hoveredId={hoveredListingId}
                   wishlistedIds={wishlistedIds}
@@ -388,21 +403,34 @@ export function AirbnbHomePage({
               </div>
 
               {flatVisibleListings.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-7 pb-16">
-                  {flatVisibleListings.map((listing) => (
-                    <div
-                      key={listing.id}
-                      onMouseEnter={() => setHoveredListingId(listing.id)}
-                      onMouseLeave={() => setHoveredListingId(null)}
-                    >
-                      <ListingCard
-                        listing={listing}
-                        currency={currency}
-                        isWishlisted={wishlistedIds.has(listing.id)}
-                        onToggleWishlist={toggleWishlistById}
-                      />
+                <div className="pb-16">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-7">
+                    {mapPaginatedListings.map((listing) => (
+                      <div
+                        key={listing.id}
+                        onMouseEnter={() => setHoveredListingId(listing.id)}
+                        onMouseLeave={() => setHoveredListingId(null)}
+                      >
+                        <ListingCard
+                          listing={listing}
+                          currency={currency}
+                          isWishlisted={wishlistedIds.has(listing.id)}
+                          onToggleWishlist={toggleWishlistById}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  {mapVisibleCount < flatVisibleListings.length && (
+                    <div className="mt-8 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setMapVisibleCount((n) => n + 24)}
+                        className="px-6 py-3 rounded-[10px] bg-[#222222] hover:bg-black text-white text-[14px] font-semibold cursor-pointer"
+                      >
+                        Load more stays ({flatVisibleListings.length - mapVisibleCount} more loaded)
+                      </button>
                     </div>
-                  ))}
+                  )}
                 </div>
               ) : (
                 <div className="py-16 text-center">
@@ -426,7 +454,7 @@ export function AirbnbHomePage({
             {/* Right Sticky Interactive Map Column (Desktop) */}
             <div className="hidden lg:block sticky top-[96px] h-[calc(100vh-96px)] border-l border-[#EBEBEB]">
               <AirbnbMap
-                listings={flatVisibleListings}
+                listings={mapPaginatedListings}
                 currency={currency}
                 hoveredId={hoveredListingId}
                 wishlistedIds={wishlistedIds}
@@ -472,7 +500,7 @@ export function AirbnbHomePage({
                     <>
                       Showing{" "}
                       <span className="font-semibold text-[#222222]">
-                        {flatVisibleListings.length}
+                        {totalMatchingHomes.toLocaleString()}
                       </span>{" "}
                       stays for{" "}
                       <span className="font-semibold text-[#222222]">
@@ -483,7 +511,7 @@ export function AirbnbHomePage({
                     <>
                       Filtered to{" "}
                       <span className="font-semibold text-[#222222]">
-                        {flatVisibleListings.length}
+                        {totalMatchingHomes.toLocaleString()}
                       </span>{" "}
                       matching{" "}
                       {activeCountry === "all"
@@ -495,7 +523,7 @@ export function AirbnbHomePage({
                     <>
                       Explore{" "}
                       <span className="font-semibold text-[#222222]">
-                        {flatVisibleListings.length}
+                        {totalMatchingHomes.toLocaleString()}
                       </span>{" "}
                       top-rated {countryDisplayLabel(activeCountry)} stays
                       {detectedCountry && detectedCountry === activeCountry

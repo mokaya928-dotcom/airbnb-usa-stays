@@ -45,6 +45,7 @@ export function ListingCarousel({
 
   // Pick up to 3 preview photos for the fanned "See all" card
   const previewPhotos = section.listings.slice(0, 3).map((l) => l.image);
+  const totalInSection = section.totalCount ?? section.listings.length;
 
   return (
     <section aria-label={section.heading} className="w-full">
@@ -57,6 +58,11 @@ export function ListingCarousel({
           <h2 className="text-[20px] font-semibold leading-[24px] tracking-[-0.015em] text-[#222222] truncate">
             {section.heading}
           </h2>
+          {totalInSection > section.listings.length && (
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-[#F7F7F7] border border-[#EBEBEB] text-[12px] font-medium text-[#6A6A6A] shrink-0">
+              {totalInSection} homes
+            </span>
+          )}
           {/* Desktop inline arrow right next to heading */}
           <span className="hidden min-[744px]:inline-flex w-6 h-6 rounded-full bg-[#F2F2F2] group-hover:bg-[#E5E5E5] items-center justify-center text-[#222222] shrink-0 transition-colors">
             <ArrowRightIcon className="w-3 h-3" />
@@ -135,6 +141,7 @@ export function ListingCarousel({
                   <img
                     src={previewPhotos[2]}
                     alt=""
+                    referrerPolicy="no-referrer"
                     className="absolute right-0 top-1.5 w-[56px] h-[56px] rounded-[12px] object-cover border-2 border-white shadow-md rotate-[10deg] transition-transform duration-200 group-hover:rotate-[14deg]"
                   />
                 )}
@@ -142,6 +149,7 @@ export function ListingCarousel({
                   <img
                     src={previewPhotos[1]}
                     alt=""
+                    referrerPolicy="no-referrer"
                     className="absolute left-0 top-1.5 w-[56px] h-[56px] rounded-[12px] object-cover border-2 border-white shadow-md -rotate-[10deg] transition-transform duration-200 group-hover:-rotate-[14deg]"
                   />
                 )}
@@ -149,11 +157,14 @@ export function ListingCarousel({
                   <img
                     src={previewPhotos[0]}
                     alt=""
+                    referrerPolicy="no-referrer"
                     className="absolute left-1/2 -translate-x-1/2 top-0 w-[62px] h-[62px] rounded-[12px] object-cover border-2 border-white shadow-md z-10"
                   />
                 )}
               </div>
-              <span className="text-[14px] font-semibold text-[#222222]">See all</span>
+              <span className="text-[14px] font-semibold text-[#222222]">
+                See all {totalInSection}
+              </span>
             </Link>
           </div>
         </div>

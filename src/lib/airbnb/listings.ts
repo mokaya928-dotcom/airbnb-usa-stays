@@ -1,4 +1,7 @@
-import rawListingSections from "@/data/airbnb/listings.json";
+import rawUsSections from "@/data/airbnb/countries/us.json";
+import rawAuSections from "@/data/airbnb/countries/au.json";
+import rawUkSections from "@/data/airbnb/countries/uk.json";
+import rawDeSections from "@/data/airbnb/countries/de.json";
 import { VERTICAL_SECTIONS } from "@/data/airbnb/verticals";
 import type { CountryFilter } from "@/lib/airbnb/geo";
 import type {
@@ -21,13 +24,84 @@ export function isNavCategoryId(value: string): value is NavCategoryId {
   return VALID_CATEGORIES.has(value as NavCategoryId);
 }
 
-const HOME_SECTIONS: ListingSection[] = rawListingSections.map((section) => ({
-  ...section,
-  categories: section.categories.filter(isNavCategoryId),
-}));
+// Prioritize top travel states first within each country while keeping ALL 83 states/regions
+const PRIORITY_ORDER: Record<string, number> = {
+  "stays-in-us-ca": 1,
+  "stays-in-us-ny": 2,
+  "stays-in-us-fl": 3,
+  "stays-in-us-tx": 4,
+  "stays-in-us-co": 5,
+  "stays-in-us-hi": 6,
+  "stays-in-us-tn": 7,
+  "stays-in-us-az": 8,
+  "stays-in-us-wa": 9,
+  "stays-in-us-il": 10,
+  "stays-in-us-nv": 11,
+  "stays-in-us-ga": 12,
+  "stays-in-us-ma": 13,
+  "stays-in-us-nc": 14,
+  "stays-in-us-or": 15,
+  "stays-in-us-ut": 16,
+  "stays-in-us-sc": 17,
+  "stays-in-us-la": 18,
+  "stays-in-us-dc": 19,
+  "stays-in-au-nsw": 101,
+  "stays-in-au-vic": 102,
+  "stays-in-au-qld": 103,
+  "stays-in-au-wa": 104,
+  "stays-in-au-sa": 105,
+  "stays-in-au-tas": 106,
+  "stays-in-au-act": 107,
+  "stays-in-au-nt": 108,
+  "stays-in-uk-lon": 201,
+  "stays-in-uk-sct": 202,
+  "stays-in-uk-sw": 203,
+  "stays-in-uk-nw": 204,
+  "stays-in-uk-se": 205,
+  "stays-in-uk-yrk": 206,
+  "stays-in-uk-wls": 207,
+  "stays-in-uk-nir": 208,
+  "stays-in-de-be": 301,
+  "stays-in-de-by": 302,
+  "stays-in-de-hh": 303,
+  "stays-in-de-he": 304,
+  "stays-in-de-nw": 305,
+  "stays-in-de-bw": 306,
+  "stays-in-de-sn": 307,
+};
+
+function normalizeRawSections(raw: unknown[]): ListingSection[] {
+  return (raw as ListingSection[]).map((section) => ({
+    ...section,
+    categories: section.categories.filter(isNavCategoryId),
+  }));
+}
+
+const HOME_SECTIONS: ListingSection[] = [
+  ...normalizeRawSections(rawUsSections),
+  ...normalizeRawSections(rawAuSections),
+  ...normalizeRawSections(rawUkSections),
+  ...normalizeRawSections(rawDeSections),
+].sort((a, b) => {
+  const pa = PRIORITY_ORDER[a.id] ?? 999;
+  const pb = PRIORITY_ORDER[b.id] ?? 999;
+  if (pa !== pb) return pa - pb;
+  return a.heading.localeCompare(b.heading);
+});
 
 const ALL_SECTIONS: ListingSection[] = [...HOME_SECTIONS, ...VERTICAL_SECTIONS];
 const LISTING_SECTIONS: ListingSection[] = HOME_SECTIONS;
+
+// O(1) lookup index across all ~9,500+ listings
+const ROOM_INDEX = new Map<
+  string,
+  { item: ListingItem; section: ListingSection }
+>();
+for (const section of ALL_SECTIONS) {
+  for (const item of section.listings) {
+    ROOM_INDEX.set(item.id, { item, section });
+  }
+}
 
 export interface MapBounds {
   north: number;
@@ -50,6 +124,7 @@ export interface ListingFilterOptions {
   guestFavoriteOnly?: boolean;
   propertyType?: string;
   amenities?: string[];
+  perSectionLimit?: number;
 }
 
 export function resolveCountry(item: {
@@ -65,10 +140,20 @@ export function resolveCountry(item: {
 
   if (typeof item.lng === "number") {
     if (item.lng > 100) return "Australia";
-    if (typeof item.lat === "number" && item.lat >= 49 && item.lng >= -11 && item.lng <= 2.5) {
+    if (
+      typeof item.lat === "number" &&
+      item.lat >= 49 &&
+      item.lng >= -11 &&
+      item.lng <= 2.5
+    ) {
       return "UK";
     }
-    if (typeof item.lat === "number" && item.lat >= 46.5 && item.lng >= 5 && item.lng <= 16) {
+    if (
+      typeof item.lat === "number" &&
+      item.lat >= 46.5 &&
+      item.lng >= 5 &&
+      item.lng <= 16
+    ) {
       return "Germany";
     }
   }
@@ -80,7 +165,7 @@ function countrySearchTokens(c: Exclude<CountryFilter, "all">): string {
     case "Australia":
       return "australia au oz";
     case "UK":
-      return "united kingdom uk gb britain england scotland wales";
+      return "united kingdom uk gb britain england scotland wales northern ireland";
     case "Germany":
       return "germany deutschland de";
     default:
@@ -106,60 +191,41 @@ function buildGeoFocusedSection(
   lat: number,
   lng: number
 ): ListingSection {
-  // Pick the most geographically matching US hub's real HD photography
-  let templateSec = LISTING_SECTIONS[0];
-  let bestDist = Infinity;
-  for (const sec of LISTING_SECTIONS) {
-    if (typeof sec.lat !== "number" || typeof sec.lng !== "number") continue;
-    const d = Math.hypot(sec.lat - lat, sec.lng - lng);
-    if (d < bestDist) {
-      bestDist = d;
-      templateSec = sec;
-    }
-  }
+  // Find the geographically nearest real homes from our 9,500+ server-fetched homes
+  const allHomes = LISTING_SECTIONS.flatMap((s) => s.listings);
+  const nearest = allHomes
+    .filter((l) => typeof l.lat === "number" && typeof l.lng === "number")
+    .map((l) => ({
+      l,
+      dist: Math.hypot((l.lat as number) - lat, (l.lng as number) - lng),
+    }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 24)
+    .map((x) => x.l);
 
-  const cityName = label.split(",")[0]?.trim() || label;
   const detectedCountry: Exclude<CountryFilter, "all"> =
     lng > 100 || /australia/i.test(label)
       ? "Australia"
       : /united kingdom|\buk\b|england|scotland|wales/i.test(label) ||
           (lat >= 49 && lng >= -11 && lng <= 2.5)
         ? "UK"
-        : /germany|deutschland/i.test(label) || (lat >= 46.5 && lng >= 5 && lng <= 16)
+        : /germany|deutschland/i.test(label) ||
+            (lat >= 46.5 && lng >= 5 && lng <= 16)
           ? "Germany"
           : "USA";
-  const prefix =
-    detectedCountry === "Australia"
-      ? "au"
-      : detectedCountry === "UK"
-        ? "uk"
-        : detectedCountry === "Germany"
-          ? "de"
-          : "usa";
-  const listings: ListingItem[] = templateSec.listings.map((base, idx) => {
-    const angle = (idx * 137.5 * Math.PI) / 180;
-    const radius = 0.012 + (idx % 4) * 0.011;
-    const propertyWord = base.title.split(" in ")[0] || "Home";
-    return {
-      ...base,
-      title: `${propertyWord} in ${cityName}`,
-      city: cityName,
-      country: detectedCountry,
-      lat: Number((lat + Math.sin(angle) * radius).toFixed(5)),
-      lng: Number((lng + Math.cos(angle) * radius * 1.2).toFixed(5)),
-    };
-  });
 
+  const cityName = label.split(",")[0]?.trim() || label;
   return {
-    id: `${prefix}-${cityName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-    heading: `Stays in ${label}`,
-    href: `/s/${templateSec.id}`,
-    categories: ["all", "homes", "hotels", "experiences", "services"],
+    id: `nearby-${cityName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    heading: `Stays near ${label}`,
+    href: `/`,
+    categories: ["all", "homes"],
     city: cityName,
     country: detectedCountry,
     lat,
     lng,
-    listings,
+    totalCount: nearest.length,
+    listings: nearest,
   };
 }
 
@@ -174,8 +240,8 @@ function matchesBounds(item: ListingItem, bounds: MapBounds): boolean {
 }
 
 /**
- * Queries the full USA & Australia listing dataset by category, country, text (city/state/region/country/neighborhood/title),
- * geographic map bounds, or any geocoded town/city across the US and Australia.
+ * Queries the full 4-country state catalog (~9,500+ homes across 83 states/regions in USA, Australia, UK, Germany)
+ * by category, country, text (city/state/region/country/title/headline), map bounds, or geocoded location.
  */
 export function getListingSections(
   options: ListingFilterOptions = {}
@@ -185,22 +251,20 @@ export function getListingSections(
   const query = options.query?.trim().toLowerCase() ?? "";
   const bounds = options.bounds;
   const geoFocus = options.geoFocus;
+  const perSectionLimit = options.perSectionLimit;
 
   const byCategory: ListingSection[] =
     category === "all" || category === "homes"
       ? HOME_SECTIONS
-      : [
-          ...VERTICAL_SECTIONS.filter((sec) => sec.categories.includes(category)),
-          ...HOME_SECTIONS.filter((sec) => sec.categories.includes(category)),
-        ];
+      : VERTICAL_SECTIONS.filter((sec) => sec.categories.includes(category));
 
   const matched = byCategory
-    .map((sec) => {
-      let listings = sec.listings;
-
-      if (countryFilter !== "all") {
-        listings = listings.filter((l) => resolveCountry(l) === countryFilter);
+    .map((sec): ListingSection | null => {
+      if (countryFilter !== "all" && resolveCountry(sec) !== countryFilter) {
+        return null;
       }
+
+      let listings = sec.listings;
 
       if (query) {
         const secCountry = countrySearchTokens(resolveCountry(sec));
@@ -218,7 +282,6 @@ export function getListingSections(
 
         if (!secMeta.includes(query)) {
           listings = listings.filter((listing) => {
-            const itemCountry = countrySearchTokens(resolveCountry(listing));
             const hay = [
               listing.title,
               listing.headline ?? "",
@@ -226,8 +289,6 @@ export function getListingSections(
               listing.state ?? "",
               listing.stateFull ?? "",
               listing.region ?? "",
-              listing.country ?? "",
-              itemCountry,
             ]
               .join(" ")
               .toLowerCase();
@@ -261,36 +322,30 @@ export function getListingSections(
       }
       if (options.bedrooms && options.bedrooms > 0) {
         listings = listings.filter((l) => {
-          const h = hashString(l.id);
-          const isLarge = /home|villa|house|cabin|treehouse|cottage|guesthouse|condo|townhouse/i.test(l.title);
-          const bedrooms = isLarge ? 2 + (h % 3) : 1 + (h % 2);
+          const bedrooms = l.bedrooms ?? 2;
           return bedrooms >= options.bedrooms!;
         });
       }
       if (options.beds && options.beds > 0) {
         listings = listings.filter((l) => {
-          const h = hashString(l.id);
-          const isLarge = /home|villa|house|cabin|treehouse|cottage|guesthouse|condo|townhouse/i.test(l.title);
-          const bedrooms = isLarge ? 2 + (h % 3) : 1 + (h % 2);
-          return bedrooms + (h % 2) >= options.beds!;
+          const beds = l.beds ?? (l.bedrooms ?? 2);
+          return beds >= options.beds!;
         });
       }
       if (options.baths && options.baths > 0) {
         listings = listings.filter((l) => {
-          const h = hashString(l.id);
-          const isLarge = /home|villa|house|cabin|treehouse|cottage|guesthouse|condo|townhouse/i.test(l.title);
-          const bedrooms = isLarge ? 2 + (h % 3) : 1 + (h % 2);
-          return Math.max(1, bedrooms - (h % 2)) >= options.baths!;
+          const baths = l.baths ?? 1;
+          return baths >= options.baths!;
         });
       }
       if (options.amenities && options.amenities.length > 0) {
-        const wantPoolOrTub = options.amenities.filter((a) => /pool|hot tub/i.test(a));
+        const wantPoolOrTub = options.amenities.filter((a) =>
+          /pool|hot tub|sauna|beach|lake|ocean|fireplace/i.test(a)
+        );
         if (wantPoolOrTub.length > 0) {
           listings = listings.filter((l) => {
             const text = `${l.title} ${l.headline ?? ""}`.toLowerCase();
-            return wantPoolOrTub.some(
-              (a) => text.includes(a.toLowerCase()) || hashString(l.id) % 2 === 0
-            );
+            return wantPoolOrTub.some((a) => text.includes(a.toLowerCase()));
           });
         }
       }
@@ -299,7 +354,13 @@ export function getListingSections(
         return null;
       }
 
-      return { ...sec, listings };
+      const totalCount = listings.length;
+      const sliced =
+        perSectionLimit && listings.length > perSectionLimit
+          ? listings.slice(0, perSectionLimit)
+          : listings;
+
+      return { ...sec, totalCount, listings: sliced };
     })
     .filter((sec): sec is ListingSection => sec !== null);
 
@@ -319,33 +380,36 @@ const ICON_CYCLE = [
   "/sites/airbnb/icons/dest-palmbeach.webp",
 ];
 
-/**
- * Live Location Autocomplete across USA, Australia, UK, and Germany cities, states, regions, countries, and neighborhoods.
- */
-export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
-  const q = rawQuery.trim().toLowerCase();
+// Build cached location search index once (countries + all 83 states + all real cities/towns)
+let cachedLocationIndex: LocationSuggestion[] | null = null;
+
+function getLocationIndex(): LocationSuggestion[] {
+  if (cachedLocationIndex) return cachedLocationIndex;
+
   const entries: LocationSuggestion[] = [];
   const seen = new Set<string>();
 
-  const usSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "USA");
-  const auSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "Australia");
-  const ukSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "UK");
-  const deSections = LISTING_SECTIONS.filter((s) => resolveCountry(s) === "Germany");
+  const countByCountry = (c: Exclude<CountryFilter, "all">) => {
+    const secs = LISTING_SECTIONS.filter((s) => resolveCountry(s) === c);
+    return {
+      states: secs.length,
+      homes: secs.reduce((a, s) => a + s.listings.length, 0),
+    };
+  };
 
-  const usTotal = usSections.reduce((a, s) => a + s.listings.length, 0);
-  const auTotal = auSections.reduce((a, s) => a + s.listings.length, 0);
-  const ukTotal = ukSections.reduce((a, s) => a + s.listings.length, 0);
-  const deTotal = deSections.reduce((a, s) => a + s.listings.length, 0);
+  const usStats = countByCountry("USA");
+  const auStats = countByCountry("Australia");
+  const ukStats = countByCountry("UK");
+  const deStats = countByCountry("Germany");
 
-  // Country-level entries
   entries.push(
     {
       id: "country-usa",
       name: "United States",
-      subtitle: `${usTotal} verified Superhost stays across ${usSections.length} US cities`,
+      subtitle: `${usStats.homes.toLocaleString()} real homes across all ${usStats.states} states`,
       query: "United States",
       kind: "region",
-      count: usTotal,
+      count: usStats.homes,
       lat: 39.8283,
       lng: -98.5795,
       icon: "/sites/airbnb/icons/dest-nearby.webp",
@@ -353,10 +417,10 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
     {
       id: "country-australia",
       name: "Australia",
-      subtitle: `${auTotal} verified Superhost stays across ${auSections.length} Australian destinations`,
+      subtitle: `${auStats.homes.toLocaleString()} real homes across all ${auStats.states} states & territories`,
       query: "Australia",
       kind: "region",
-      count: auTotal,
+      count: auStats.homes,
       lat: -25.2744,
       lng: 133.7751,
       icon: "/sites/airbnb/icons/dest-mombasa.webp",
@@ -364,10 +428,10 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
     {
       id: "country-uk",
       name: "United Kingdom",
-      subtitle: `${ukTotal} verified Superhost stays across ${ukSections.length} UK destinations`,
+      subtitle: `${ukStats.homes.toLocaleString()} real homes across ${ukStats.states} UK regions`,
       query: "United Kingdom",
       kind: "region",
-      count: ukTotal,
+      count: ukStats.homes,
       lat: 54.0,
       lng: -2.0,
       icon: "/sites/airbnb/icons/dest-dar.webp",
@@ -375,143 +439,116 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
     {
       id: "country-germany",
       name: "Germany",
-      subtitle: `${deTotal} verified Superhost stays across ${deSections.length} German destinations`,
+      subtitle: `${deStats.homes.toLocaleString()} real homes across all ${deStats.states} federal states`,
       query: "Germany",
       kind: "region",
-      count: deTotal,
+      count: deStats.homes,
       lat: 51.1657,
       lng: 10.4515,
       icon: "/sites/airbnb/icons/dest-capetown.webp",
     }
   );
 
-  // 1. All Cities across USA, Australia, UK & Germany
+  // All 83 states/regions
   LISTING_SECTIONS.forEach((sec, idx) => {
     const c = resolveCountry(sec);
     const countryLabel = countryFullName(c);
-    const city = sec.city ?? sec.heading;
-    const stateFull = sec.stateFull ?? countryLabel;
-    const state = sec.state ?? "";
-    const key = `city:${city.toLowerCase()}:${c}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      entries.push({
-        id: `city-${sec.id}`,
-        name:
-          c === "USA"
-            ? state
-              ? `${city}, ${stateFull}`
-              : city
-            : `${city}, ${stateFull}, ${countryLabel}`,
-        subtitle: `${c === "USA" ? sec.region ?? "USA" : `${stateFull}, ${countryLabel}`} · ${sec.listings.length} Superhost stays`,
-        query: city,
-        kind: "city",
-        count: sec.listings.length,
-        lat: sec.lat ?? 39.8283,
-        lng: sec.lng ?? -98.5795,
-        icon: ICON_CYCLE[idx % ICON_CYCLE.length],
-      });
-    }
+    const stateName = sec.stateFull || sec.city || sec.heading;
+    entries.push({
+      id: `state-${sec.id}`,
+      name: `${stateName}, ${countryLabel}`,
+      subtitle: `Statewide · ${sec.listings.length} verified homes`,
+      query: stateName,
+      kind: "state",
+      count: sec.listings.length,
+      lat: sec.lat ?? 39.8283,
+      lng: sec.lng ?? -98.5795,
+      icon: ICON_CYCLE[idx % ICON_CYCLE.length],
+    });
   });
 
-  // 2. Aggregated States / Constituent Countries
-  const stateMap = new Map<
+  // Aggregated cities/towns extracted from all real listings
+  const cityAgg = new Map<
     string,
-    { state: string; stateFull: string; countryLabel: string; count: number; lat: number; lng: number }
+    {
+      city: string;
+      state: string;
+      stateFull: string;
+      country: Exclude<CountryFilter, "all">;
+      count: number;
+      lat: number;
+      lng: number;
+    }
   >();
+
   for (const sec of LISTING_SECTIONS) {
-    if (!sec.stateFull || !sec.state) continue;
-    const countryLabel = countryFullName(resolveCountry(sec));
-    const mapKey = `${sec.stateFull}|${countryLabel}`;
-    const prev = stateMap.get(mapKey);
-    if (prev) {
-      prev.count += sec.listings.length;
-    } else {
-      stateMap.set(mapKey, {
-        state: sec.state,
-        stateFull: sec.stateFull,
-        countryLabel,
-        count: sec.listings.length,
-        lat: sec.lat ?? 39.8283,
-        lng: sec.lng ?? -98.5795,
-      });
+    const c = resolveCountry(sec);
+    for (const l of sec.listings) {
+      const city = (l.city || "").trim();
+      if (!city || city.toLowerCase() === (sec.stateFull || "").toLowerCase()) {
+        continue;
+      }
+      const key = `${city.toLowerCase()}|${sec.state || ""}|${c}`;
+      const prev = cityAgg.get(key);
+      if (prev) {
+        prev.count += 1;
+      } else {
+        cityAgg.set(key, {
+          city,
+          state: sec.state || "",
+          stateFull: sec.stateFull || "",
+          country: c,
+          count: 1,
+          lat: l.lat ?? sec.lat ?? 39.8283,
+          lng: l.lng ?? sec.lng ?? -98.5795,
+        });
+      }
     }
   }
-  let sIdx = 0;
-  for (const st of stateMap.values()) {
-    entries.push({
-      id: `state-${st.countryLabel.toLowerCase().replace(/\s+/g, "-")}-${st.state.toLowerCase()}`,
-      name: `${st.stateFull}, ${st.countryLabel}`,
-      subtitle: `Regionwide · ${st.count} stays available`,
-      query: st.stateFull,
-      kind: "state",
-      count: st.count,
-      lat: st.lat,
-      lng: st.lng,
-      icon: ICON_CYCLE[(sIdx++ + 2) % ICON_CYCLE.length],
-    });
-  }
 
-  // 3. US Regions
-  const regionMap = new Map<string, { countryLabel: string; count: number; lat: number; lng: number }>();
-  for (const sec of LISTING_SECTIONS) {
-    if (!sec.region || resolveCountry(sec) !== "USA") continue;
-    const prev = regionMap.get(sec.region);
-    if (prev) prev.count += sec.listings.length;
-    else regionMap.set(sec.region, { countryLabel: "USA", count: sec.listings.length, lat: sec.lat ?? 39.8, lng: sec.lng ?? -98.5 });
-  }
-  for (const [region, info] of regionMap.entries()) {
+  let cIdx = 0;
+  for (const info of cityAgg.values()) {
+    const countryLabel = countryFullName(info.country);
+    const dedupeKey = `city:${info.city.toLowerCase()}:${info.state}:${info.country}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
     entries.push({
-      id: `region-${region.toLowerCase().replace(/\s+/g, "-")}`,
-      name: `${region}, ${info.countryLabel}`,
-      subtitle: `Explore ${info.count} homes across the ${region}`,
-      query: region,
-      kind: "region",
+      id: `city-${cIdx++}-${info.city.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      name:
+        info.country === "USA"
+          ? `${info.city}, ${info.stateFull || info.state}`
+          : `${info.city}, ${info.stateFull}, ${countryLabel}`,
+      subtitle: `${info.stateFull || countryLabel} · ${info.count} stay${info.count === 1 ? "" : "s"}`,
+      query: info.city,
+      kind: "city",
       count: info.count,
       lat: info.lat,
       lng: info.lng,
-      icon: "/sites/airbnb/icons/dest-nearby.webp",
+      icon: ICON_CYCLE[cIdx % ICON_CYCLE.length],
     });
   }
 
-  // 4. Individual Neighborhoods extracted from listing titles
-  for (const sec of LISTING_SECTIONS) {
-    const c = resolveCountry(sec);
-    const countryLabel = countryFullName(c);
-    for (const l of sec.listings) {
-      const m = l.title.match(/\bin\s+(.+)$/i);
-      if (!m) continue;
-      const hood = m[1].trim();
-      const key = `hood:${hood.toLowerCase()}:${c}`;
-      if (
-        seen.has(key) ||
-        hood.toLowerCase() === (sec.city ?? "").toLowerCase() ||
-        hood.toLowerCase().includes("new york city")
-      ) {
-        continue;
-      }
-      seen.add(key);
-      entries.push({
-        id: `hood-${l.id}`,
-        name: `${hood}, ${c === "USA" ? sec.state ?? "USA" : countryLabel}`,
-        subtitle: `${c === "Australia" ? "Suburb" : "Neighborhood"} in ${sec.city ?? countryLabel}`,
-        query: hood,
-        kind: "neighborhood",
-        count: 1,
-        lat: l.lat ?? sec.lat ?? 39.8283,
-        lng: l.lng ?? sec.lng ?? -98.5795,
-        icon: ICON_CYCLE[3],
-      });
-    }
-  }
+  cachedLocationIndex = entries;
+  return entries;
+}
+
+/**
+ * Live Location Autocomplete across all 4 countries, 83 states/regions, and thousands of real cities/towns.
+ */
+export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
+  const q = rawQuery.trim().toLowerCase();
+  const entries = getLocationIndex();
 
   if (!q) {
-    const grandTotal = usTotal + auTotal + ukTotal + deTotal;
+    const grandTotal = LISTING_SECTIONS.reduce(
+      (a, s) => a + s.listings.length,
+      0
+    );
     return [
       {
         id: "all-destinations",
         name: "Explore all destinations",
-        subtitle: `${grandTotal} homes across USA, Australia, UK & Germany`,
+        subtitle: `${grandTotal.toLocaleString()} homes across USA, Australia, UK & Germany`,
         query: "",
         kind: "region",
         count: grandTotal,
@@ -519,16 +556,11 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
         lng: -98.5795,
         icon: "/sites/airbnb/icons/dest-nearby.webp",
       },
-      entries[0], // United States
-      entries[1], // Australia
-      entries[2], // United Kingdom
-      entries[3], // Germany
-      ...entries.filter((e) => e.id === "city-popular-homes-in-los-angeles" || e.id === "city-stay-in-new-york" || e.id === "city-popular-homes-in-sydney" || e.id === "city-popular-homes-in-london" || e.id === "city-popular-homes-in-berlin"),
+      ...entries.slice(0, 8),
     ];
   }
 
-  // Rank prefix matches above substring matches, cities/states above neighborhoods
-  const scored = entries
+  return entries
     .map((item) => {
       const nameL = item.name.toLowerCase();
       const queryL = item.query.toLowerCase();
@@ -538,16 +570,15 @@ export function searchUsLocations(rawQuery: string): LocationSuggestion[] {
       else if (queryL.startsWith(q) || nameL.startsWith(q)) score = 80;
       else if (nameL.includes(q)) score = 60;
       else if (subL.includes(q)) score = 40;
-      if (score > 0 && item.kind === "city") score += 10;
-      if (score > 0 && item.kind === "state") score += 5;
+      if (score > 0 && item.kind === "region") score += 12;
+      if (score > 0 && item.kind === "state") score += 10;
+      if (score > 0 && item.kind === "city") score += 8;
       return { item, score };
     })
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || b.item.count - a.item.count)
     .slice(0, 8)
     .map((x) => x.item);
-
-  return scored;
 }
 
 const HOSTS = [
@@ -604,7 +635,6 @@ function parseLocationMeta(
   propertyType: string;
 } {
   const title = item.title;
-  const sectionHeading = section.heading;
   const parts = title.split(" in ");
   const hasInPattern = parts.length >= 2;
   const propertyType = hasInPattern
@@ -618,15 +648,13 @@ function parseLocationMeta(
   const city = (
     hasInPattern
       ? parts[1]
-      : item.city ||
-        section.city ||
-        sectionHeading.replace(
-          /^(Places to stay in |Homes in |Check out homes in |Popular homes in |Stay in |Cabins in |Available in |Weekend getaways in |Beach homes in |Coastal retreats in |Waterfront stays in |Tropical stays in |Beachfront stays in |Wine country homes in |Island villas in )/i,
-          ""
-        )
+      : item.city || section.city || section.stateFull || "Featured"
   ).replace(/,\s*[A-Z]{2,3}$/, "");
 
-  const detected = resolveCountry(item) !== "USA" ? resolveCountry(item) : resolveCountry(section);
+  const detected =
+    resolveCountry(item) !== "USA"
+      ? resolveCountry(item)
+      : resolveCountry(section);
   const countryBase = countryFullName(detected);
   const stateFull = item.stateFull || section.stateFull;
 
@@ -635,60 +663,18 @@ function parseLocationMeta(
       stateFull.toLowerCase() === city.toLowerCase()
         ? countryBase
         : `${stateFull}, ${countryBase}`;
-    return {
-      city,
-      country: label,
-      propertyType,
-    };
+    return { city, country: label, propertyType };
   }
 
-  const lower = `${city} ${sectionHeading}`.toLowerCase();
-  let state = countryBase;
-  if (lower.includes("sydney") || lower.includes("bondi") || lower.includes("byron")) {
-    state = "New South Wales, Australia";
-  } else if (lower.includes("melbourne") || lower.includes("fitzroy") || lower.includes("st kilda")) {
-    state = "Victoria, Australia";
-  } else if (lower.includes("brisbane") || lower.includes("gold coast") || lower.includes("noosa") || lower.includes("cairns") || lower.includes("whitsunday")) {
-    state = "Queensland, Australia";
-  } else if (lower.includes("perth") || lower.includes("margaret river") || lower.includes("fremantle")) {
-    state = "Western Australia, Australia";
-  } else if (lower.includes("adelaide") || lower.includes("glenelg")) {
-    state = "South Australia, Australia";
-  } else if (lower.includes("hobart") || lower.includes("tasmania") || lower.includes("bruny")) {
-    state = "Tasmania, Australia";
-  } else if (lower.includes("los angeles") || lower.includes("san francisco") || lower.includes("san diego") || lower.includes("lake tahoe") || lower.includes("homewood") || lower.includes("carnelian") || lower.includes("beverly") || lower.includes("santa monica") || lower.includes("hollywood") || lower.includes("incline")) {
-    state = "California, United States";
-  } else if (lower.includes("new york") || lower.includes("bronx") || lower.includes("brooklyn") || lower.includes("manhattan")) {
-    state = "New York, United States";
-  } else if (lower.includes("miami") || lower.includes("ocean front") || lower.includes("south beach")) {
-    state = "Florida, United States";
-  } else if (lower.includes("austin") || lower.includes("manor")) {
-    state = "Texas, United States";
-  } else if (lower.includes("nashville") || lower.includes("midtown") || lower.includes("ashland")) {
-    state = "Tennessee, United States";
-  } else if (lower.includes("scottsdale") || lower.includes("tempe") || lower.includes("phoenix")) {
-    state = "Arizona, United States";
-  } else if (lower.includes("aspen") || lower.includes("snowmass") || lower.includes("carbondale") || lower.includes("leadville")) {
-    state = "Colorado, United States";
-  } else if (lower.includes("seattle") || lower.includes("bellevue") || lower.includes("tacoma")) {
-    state = "Washington, United States";
-  } else if (lower.includes("chicago") || lower.includes("evanston")) {
-    state = "Illinois, United States";
-  } else if (lower.includes("boston") || lower.includes("cambridge") || lower.includes("somerville")) {
-    state = "Massachusetts, United States";
-  } else if (lower.includes("honolulu") || lower.includes("waikiki") || lower.includes("oahu") || lower.includes("kailua")) {
-    state = "Hawaii, United States";
-  } else if (lower.includes("new orleans") || lower.includes("metairie")) {
-    state = "Louisiana, United States";
-  } else if (lower.includes("savannah") || lower.includes("tybee")) {
-    state = "Georgia, United States";
-  }
-
-  return { city, country: state, propertyType };
+  return { city, country: countryBase, propertyType };
 }
 
+/**
+ * Returns featured listing IDs for static warm prerendering;
+ * all remaining ~9,500+ room URLs render via ISR (`dynamicParams = true`).
+ */
 export function getAllListingIds(): string[] {
-  return ALL_SECTIONS.flatMap((s) => s.listings.map((l) => l.id));
+  return ALL_SECTIONS.flatMap((s) => s.listings.slice(0, 2).map((l) => l.id));
 }
 
 export function getAllSectionIds(): string[] {
@@ -699,128 +685,125 @@ export function getSectionById(sectionId: string): ListingSection | null {
   return ALL_SECTIONS.find((s) => s.id === sectionId) ?? null;
 }
 
-export function getRelatedListings(roomId: string, sectionId: string): ListingItem[] {
+export function getRelatedListings(
+  roomId: string,
+  sectionId: string
+): ListingItem[] {
   const sec = getSectionById(sectionId);
   if (!sec) return [];
   return sec.listings.filter((l) => l.id !== roomId).slice(0, 6);
 }
 
 export function getRoomById(id: string): RoomDetail | null {
-  for (const section of ALL_SECTIONS) {
-    const idx = section.listings.findIndex((l) => l.id === id);
-    if (idx === -1) continue;
-    const item = section.listings[idx];
-    const h = hashString(item.id);
-    const { city, country, propertyType } = parseLocationMeta(item, section);
-    const host = HOSTS[h % HOSTS.length];
-    const adj = ADJECTIVES[(h >> 2) % ADJECTIVES.length];
+  const hit = ROOM_INDEX.get(id);
+  if (!hit) return null;
 
-    const isLarge =
-      /home|villa|house|cabin|treehouse|cottage|guesthouse|condo|townhouse/i.test(propertyType);
-    const bedrooms = isLarge ? 2 + (h % 3) : 1 + (h % 2);
-    const beds = bedrooms + (h % 2);
-    const guests = bedrooms * 2 + (h % 2);
-    const baths = Math.max(1, bedrooms - (h % 2));
-    const reviewCount = item.reviewCount ?? (24 + (h % 140));
+  const { item, section } = hit;
+  const h = hashString(item.id);
+  const { city, country, propertyType } = parseLocationMeta(item, section);
+  const host = HOSTS[h % HOSTS.length];
+  const adj = ADJECTIVES[(h >> 2) % ADJECTIVES.length];
 
-    // Build 5-photo HD gallery starting with this listing's real HD photo(s)
-    const photos: string[] = item.photos && item.photos.length > 0 ? [...item.photos] : [item.image];
-    for (
-      let offset = 1;
-      photos.length < 5 && offset < section.listings.length + 5;
-      offset++
-    ) {
-      const candidate = section.listings[(idx + offset) % section.listings.length];
-      if (candidate && !photos.includes(candidate.image)) {
-        photos.push(candidate.image);
-      }
-    }
+  const isLarge =
+    /home|villa|house|cabin|treehouse|cottage|guesthouse|condo|townhouse/i.test(
+      propertyType
+    );
+  const bedrooms = item.bedrooms ?? (isLarge ? 2 + (h % 3) : 1 + (h % 2));
+  const beds = item.beds ?? bedrooms + (h % 2);
+  const guests = Math.max(2, bedrooms * 2 + (beds > bedrooms ? 1 : 0));
+  const baths = item.baths ?? Math.max(1, bedrooms - (h % 2));
+  const reviewCount = item.reviewCount ?? 24 + (h % 140);
 
-    const fullTitle = item.headline
-      ? item.headline
-      : item.title.includes(" in ")
-        ? `${adj} ${item.title}`
-        : item.title;
+  // Strictly use ONLY this exact property's own verified HD photos — NEVER borrow photos from other listings!
+  const photos: string[] =
+    item.photos && item.photos.length > 0
+      ? Array.from(new Set(item.photos))
+      : [item.image];
 
-    return {
-      ...item,
-      sectionId: section.id,
-      sectionHeading: section.heading,
-      fullTitle,
-      locationLabel: `${propertyType} in ${city}, ${country}`,
-      city,
-      country,
-      propertyType,
-      guests,
-      bedrooms,
-      beds,
-      baths,
-      reviewCount,
-      hostName: host.name,
-      hostInitials: host.name.slice(0, 1).toUpperCase(),
-      hostColor: host.color,
-      hostYears: host.years,
-      isSuperhost: item.isGuestFavorite || h % 2 === 0,
-      photos,
-      highlights: [
-        {
-          icon: "location",
-          title: `Prime ${city} location`,
-          subtitle: `Guests love the walkability, dining, and neighborhood vibe in ${city}.`,
-        },
-        {
-          icon: "key",
-          title: "Self check-in",
-          subtitle: "Check yourself in effortlessly with the smart lockbox on arrival.",
-        },
-        {
-          icon: "chat",
-          title: "Responsive, helpful hosting",
-          subtitle: `Guests frequently praise ${host.name} for quick replies and curated local recommendations.`,
-        },
-      ],
-      description: [
-        `Welcome to your stay in ${city}! This thoughtfully appointed ${bedrooms}-bedroom ${propertyType.toLowerCase()} combines natural light, comfort, and effortless access to local favorites.`,
-        `Whether you're visiting ${city} for a weekend getaway, remote work, or exploring with friends and family, you'll enjoy high-speed Wi-Fi, curated interiors, and a restful base for your trip.`,
-      ],
-      amenities: AMENITIES_POOL,
-      reviews: [
-        {
-          id: `${item.id}-r1`,
-          author: "Emily",
-          location: "San Francisco, California",
-          date: "November 2026",
-          rating: 5,
-          comment: `Spotless space and even better than the photos! ${host.name} was super communicative from check-in to checkout. Would definitely stay here again.`,
-        },
-        {
-          id: `${item.id}-r2`,
-          author: "Daniel",
-          location: "Chicago, Illinois",
-          date: "October 2026",
-          rating: 5,
-          comment: `Great location in ${city} with fast Wi-Fi and everything we needed for a comfortable stay.`,
-        },
-        {
-          id: `${item.id}-r3`,
-          author: "Sophia",
-          location: "Seattle, Washington",
-          date: "September 2026",
-          rating: 5,
-          comment:
-            "Loved the interior design touches and the seamless self check-in. Fantastic value and very welcoming host.",
-        },
-        {
-          id: `${item.id}-r4`,
-          author: "Michael",
-          location: "Boston, Massachusetts",
-          date: "August 2026",
-          rating: 5,
-          comment:
-            "Clean, quiet, and close to great restaurants and cafes. Easily one of our favorite stays this year.",
-        },
-      ],
-    };
-  }
-  return null;
+  const fullTitle = item.headline
+    ? item.headline
+    : item.title.includes(" in ")
+      ? `${adj} ${item.title}`
+      : item.title;
+
+  return {
+    ...item,
+    sectionId: section.id,
+    sectionHeading: section.heading,
+    fullTitle,
+    locationLabel: `${propertyType} in ${city}, ${country}`,
+    city,
+    country,
+    propertyType,
+    guests,
+    bedrooms,
+    beds,
+    baths,
+    reviewCount,
+    hostName: host.name,
+    hostInitials: host.name.slice(0, 1).toUpperCase(),
+    hostColor: host.color,
+    hostYears: host.years,
+    isSuperhost: item.isGuestFavorite || h % 2 === 0,
+    photos,
+    highlights: [
+      {
+        icon: "location",
+        title: `Prime ${city} location`,
+        subtitle: `Guests love the walkability, dining, and neighborhood vibe in ${city}.`,
+      },
+      {
+        icon: "key",
+        title: "Self check-in",
+        subtitle:
+          "Check yourself in effortlessly with the smart lockbox on arrival.",
+      },
+      {
+        icon: "chat",
+        title: "Responsive, helpful hosting",
+        subtitle: `Guests frequently praise ${host.name} for quick replies and curated local recommendations.`,
+      },
+    ],
+    description: [
+      `Welcome to your stay in ${city}! This thoughtfully appointed ${bedrooms}-bedroom ${propertyType.toLowerCase()} combines natural light, comfort, and effortless access to local favorites.`,
+      `Whether you're visiting ${city} for a weekend getaway, remote work, or exploring with friends and family, you'll enjoy high-speed Wi-Fi, curated interiors, and a restful base for your trip.`,
+    ],
+    amenities: AMENITIES_POOL,
+    reviews: [
+      {
+        id: `${item.id}-r1`,
+        author: "Emily",
+        location: "San Francisco, California",
+        date: "November 2026",
+        rating: 5,
+        comment: `Spotless space and even better than the photos! ${host.name} was super communicative from check-in to checkout. Would definitely stay here again.`,
+      },
+      {
+        id: `${item.id}-r2`,
+        author: "Daniel",
+        location: "Chicago, Illinois",
+        date: "October 2026",
+        rating: 5,
+        comment: `Great location in ${city} with fast Wi-Fi and everything we needed for a comfortable stay.`,
+      },
+      {
+        id: `${item.id}-r3`,
+        author: "Sophia",
+        location: "Seattle, Washington",
+        date: "September 2026",
+        rating: 5,
+        comment:
+          "Loved the interior design touches and the seamless self check-in. Fantastic value and very welcoming host.",
+      },
+      {
+        id: `${item.id}-r4`,
+        author: "Michael",
+        location: "Boston, Massachusetts",
+        date: "August 2026",
+        rating: 5,
+        comment:
+          "Clean, quiet, and close to great restaurants and cafes. Easily one of our favorite stays this year.",
+      },
+    ],
+  };
 }

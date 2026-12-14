@@ -758,13 +758,73 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
           </div>
         </div>
 
-        {/* 5-Photo Bento Gallery */}
+        {/* Same-Property HD Photo Gallery */}
         <section id="photos" className="relative rounded-[16px] overflow-hidden mb-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 md:grid-rows-2 gap-2 h-[300px] sm:h-[400px] md:h-[440px]">
+          {room.photos.length >= 5 ? (
+            <div className="grid grid-cols-1 md:grid-cols-4 md:grid-rows-2 gap-2 h-[300px] sm:h-[400px] md:h-[440px]">
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(0)}
+                className="md:col-span-2 md:row-span-2 relative overflow-hidden bg-[#F2F2F2] cursor-pointer group"
+              >
+                <img
+                  src={room.photos[0]}
+                  alt={room.fullTitle}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                />
+              </button>
+              {room.photos.slice(1, 5).map((photo, idx) => (
+                <button
+                  key={photo}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx + 1)}
+                  className="hidden md:block relative overflow-hidden bg-[#F2F2F2] cursor-pointer group"
+                >
+                  <img
+                    src={photo}
+                    alt={`${room.fullTitle} photo ${idx + 2}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : room.photos.length >= 3 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 md:grid-rows-2 gap-2 h-[300px] sm:h-[400px] md:h-[440px]">
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(0)}
+                className="md:col-span-2 md:row-span-2 relative overflow-hidden bg-[#F2F2F2] cursor-pointer group"
+              >
+                <img
+                  src={room.photos[0]}
+                  alt={room.fullTitle}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                />
+              </button>
+              {room.photos.slice(1, 3).map((photo, idx) => (
+                <button
+                  key={photo}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx + 1)}
+                  className="hidden md:block relative overflow-hidden bg-[#F2F2F2] cursor-pointer group"
+                >
+                  <img
+                    src={photo}
+                    alt={`${room.fullTitle} photo ${idx + 2}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : (
             <button
               type="button"
               onClick={() => setLightboxIndex(0)}
-              className="md:col-span-2 md:row-span-2 relative overflow-hidden bg-[#F2F2F2] cursor-pointer group"
+              className="w-full h-[300px] sm:h-[400px] md:h-[440px] relative overflow-hidden bg-[#F2F2F2] cursor-pointer group block"
             >
               <img
                 src={room.photos[0]}
@@ -772,21 +832,7 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
               />
             </button>
-            {room.photos.slice(1, 5).map((photo, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setLightboxIndex(idx + 1)}
-                className="hidden md:block relative overflow-hidden bg-[#F2F2F2] cursor-pointer group"
-              >
-                <img
-                  src={photo}
-                  alt={`${room.fullTitle} photo ${idx + 2}`}
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              </button>
-            ))}
-          </div>
+          )}
 
           <button
             type="button"
@@ -794,7 +840,7 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
             className="absolute bottom-4 right-4 inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-white border border-[#222222] text-[14px] font-medium text-[#222222] shadow-sm hover:bg-[#F7F7F7] cursor-pointer"
           >
             <Grid className="w-4 h-4" />
-            <span>Show all photos</span>
+            <span>Show all {room.photos.length} photos</span>
           </button>
         </section>
 
