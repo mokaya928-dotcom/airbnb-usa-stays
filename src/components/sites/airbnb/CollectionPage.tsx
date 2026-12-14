@@ -146,11 +146,11 @@ export function CollectionPage({ section }: CollectionPageProps) {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "recommended", label: "Recommended" },
-                { id: "guest-favorite", label: "Guest favorites" },
-                { id: "price-asc", label: "Price: Low to high" },
-                { id: "price-desc", label: "Price: High to low" },
+                { id: "recommended", label: "Featured high-rate houses" },
+                { id: "price-desc", label: "Rate: High to low" },
                 { id: "rating", label: "Top rated" },
+                { id: "guest-favorite", label: "Guest favorites" },
+                { id: "price-asc", label: "Rate: Low to high" },
               ] as const
             ).map((opt) => (
               <button

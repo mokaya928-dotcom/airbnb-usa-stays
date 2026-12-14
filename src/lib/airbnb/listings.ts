@@ -70,10 +70,27 @@ const PRIORITY_ORDER: Record<string, number> = {
   "stays-in-de-sn": 307,
 };
 
+const HOUSE_TYPE_RE =
+  /\b(home|villa|house|cabin|chalet|cottage|townhouse|bungalow|treehouse|estate|farm stay|barn|ranch|castle|mansion)\b/i;
+
+function computeHighRateRankScore(item: ListingItem): number {
+  const price = item.priceUsd ?? Math.round(item.priceKes / 129);
+  const rating = Number.parseFloat(item.rating || "4.85") || 4.85;
+  const isHouse = HOUSE_TYPE_RE.test(item.title);
+  const houseMultiplier = isHouse ? 1.18 : 1.0;
+  const ratingMultiplier =
+    rating >= 4.9 ? 1.1 : rating >= 4.8 ? 1.04 : rating >= 4.7 ? 0.95 : 0.65;
+  const favBonus = item.isGuestFavorite ? 1.04 : 1.0;
+  return price * houseMultiplier * ratingMultiplier * favBonus;
+}
+
 function normalizeRawSections(raw: unknown[]): ListingSection[] {
   return (raw as ListingSection[]).map((section) => ({
     ...section,
     categories: section.categories.filter(isNavCategoryId),
+    listings: [...section.listings].sort(
+      (a, b) => computeHighRateRankScore(b) - computeHighRateRankScore(a)
+    ),
   }));
 }
 
@@ -354,11 +371,14 @@ export function getListingSections(
         return null;
       }
 
-      const totalCount = listings.length;
+      const sortedListings = [...listings].sort(
+        (a, b) => computeHighRateRankScore(b) - computeHighRateRankScore(a)
+      );
+      const totalCount = sortedListings.length;
       const sliced =
-        perSectionLimit && listings.length > perSectionLimit
-          ? listings.slice(0, perSectionLimit)
-          : listings;
+        perSectionLimit && sortedListings.length > perSectionLimit
+          ? sortedListings.slice(0, perSectionLimit)
+          : sortedListings;
 
       return { ...sec, totalCount, listings: sliced };
     })
