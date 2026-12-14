@@ -690,11 +690,26 @@ function parseLocationMeta(
 }
 
 /**
- * Returns featured listing IDs for static warm prerendering;
- * all remaining ~9,500+ room URLs render via ISR (`dynamicParams = true`).
+ * Returns top featured listing IDs for static warm prerendering;
+ * all 9,691 room URLs render live with full room-by-room Photo Tours via ISR (`dynamicParams = true`).
  */
 export function getAllListingIds(): string[] {
-  return ALL_SECTIONS.flatMap((s) => s.listings.slice(0, 2).map((l) => l.id));
+  const featured = [
+    "stays-in-us-ca",
+    "stays-in-us-ny",
+    "stays-in-us-fl",
+    "stays-in-us-tx",
+    "stays-in-au-nsw",
+    "stays-in-au-vic",
+    "stays-in-au-qld",
+    "stays-in-uk-lon",
+    "stays-in-uk-sct",
+    "stays-in-de-be",
+    "stays-in-de-by",
+  ];
+  return ALL_SECTIONS.filter((s) => featured.includes(s.id)).flatMap((s) =>
+    s.listings.slice(0, 1).map((l) => l.id)
+  );
 }
 
 export function getAllSectionIds(): string[] {

@@ -51,6 +51,7 @@ import {
 import { ListingCard } from "./ListingCard";
 import { AirbnbMap } from "./AirbnbMap";
 import { AirbnbFooter } from "./AirbnbFooter";
+import { PhotoTourModal } from "./PhotoTourModal";
 import {
   AuthModal,
   BecomeHostModal,
@@ -174,6 +175,7 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
   // Modals & UI state
   const [showStickyNav, setShowStickyNav] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [tourInitialRoomId, setTourInitialRoomId] = useState<string | null>(null);
   const [amenitiesModalOpen, setAmenitiesModalOpen] = useState(false);
   const [bookingConfirmed, setBookingConfirmed] = useState<SavedTrip | null>(null);
   const [reserving, setReserving] = useState(false);
@@ -829,6 +831,7 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
               <img
                 src={room.photos[0]}
                 alt={room.fullTitle}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
               />
             </button>
@@ -836,13 +839,66 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
 
           <button
             type="button"
-            onClick={() => setLightboxIndex(0)}
+            onClick={() => {
+              setTourInitialRoomId(null);
+              setLightboxIndex(0);
+            }}
             className="absolute bottom-4 right-4 inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-white border border-[#222222] text-[14px] font-medium text-[#222222] shadow-sm hover:bg-[#F7F7F7] cursor-pointer"
           >
             <Grid className="w-4 h-4" />
             <span>Show all {room.photos.length} photos</span>
           </button>
         </section>
+
+        {/* Inline Room-by-Room Photo Tour Quick Jump Strip */}
+        {room.photoTour && room.photoTour.length > 1 && (
+          <section className="mb-8">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-[16px] font-semibold text-[#222222]">
+                Photo tour ({room.photos.length} photos · {room.photoTour.length} spaces)
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setTourInitialRoomId(null);
+                  setLightboxIndex(0);
+                }}
+                className="text-[13px] font-semibold underline text-[#222222] cursor-pointer"
+              >
+                Open full tour
+              </button>
+            </div>
+            <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+              {room.photoTour.map((space) => (
+                <button
+                  key={space.id}
+                  type="button"
+                  onClick={() => {
+                    setTourInitialRoomId(space.id);
+                    setLightboxIndex(0);
+                  }}
+                  className="shrink-0 w-[124px] text-left group cursor-pointer"
+                >
+                  <div className="w-full aspect-[4/3] rounded-[10px] overflow-hidden bg-[#F2F2F2] mb-1.5 border border-transparent group-hover:border-[#222222] transition-colors">
+                    <img
+                      src={space.items[0].url}
+                      alt={`${space.name} image 1`}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-200"
+                    />
+                  </div>
+                  <div className="text-[13px] font-medium text-[#222222] truncate">
+                    {space.name}
+                  </div>
+                  <div className="text-[11.5px] text-[#6A6A6A]">
+                    {space.items.length} photo{space.items.length === 1 ? "" : "s"}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Two-Column Main Content + Sticky Reservation Card */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_372px] gap-12 lg:gap-16 items-start">
@@ -902,10 +958,19 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
             <div className="flex flex-wrap items-center justify-between gap-4 py-6 border-b border-[#EBEBEB]">
               <div className="flex items-center gap-4">
                 <div
-                  className="relative w-11 h-11 rounded-full text-white font-semibold text-[18px] flex items-center justify-center shrink-0"
+                  className="relative w-11 h-11 rounded-full text-white font-semibold text-[18px] flex items-center justify-center shrink-0 overflow-visible"
                   style={{ backgroundColor: room.hostColor }}
                 >
-                  {room.hostInitials}
+                  {room.hostAvatar ? (
+                    <img
+                      src={room.hostAvatar}
+                      alt={room.hostName}
+                      referrerPolicy="no-referrer"
+                      className="w-11 h-11 rounded-full object-cover"
+                    />
+                  ) : (
+                    room.hostInitials
+                  )}
                   {room.isSuperhost && (
                     <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#FF385C] border-2 border-white flex items-center justify-center">
                       <Award className="w-2.5 h-2.5 text-white" />
@@ -961,6 +1026,52 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
                 <p key={i}>{para}</p>
               ))}
             </div>
+
+            {/* Where you'll sleep */}
+            {room.sleepingRooms && room.sleepingRooms.length > 0 && (
+              <section className="py-8 border-b border-[#EBEBEB]">
+                <h2 className="text-[22px] font-semibold text-[#222222] mb-5">
+                  Where you&apos;ll sleep
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {room.sleepingRooms.map((bedRoom) => {
+                    const matchingTour = room.photoTour?.find(
+                      (t) =>
+                        t.name.toLowerCase() === bedRoom.name.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={bedRoom.name}
+                        type="button"
+                        onClick={() => {
+                          setTourInitialRoomId(matchingTour?.id ?? null);
+                          setLightboxIndex(0);
+                        }}
+                        className="text-left group cursor-pointer"
+                      >
+                        <div className="w-full aspect-[4/3] rounded-[12px] overflow-hidden bg-[#F2F2F2] mb-2.5">
+                          <img
+                            src={bedRoom.image}
+                            alt={bedRoom.name}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                          />
+                        </div>
+                        <div className="text-[15px] font-semibold text-[#222222]">
+                          {bedRoom.name}
+                        </div>
+                        {bedRoom.subtitle && (
+                          <div className="text-[13px] text-[#6A6A6A] line-clamp-1 mt-0.5">
+                            {bedRoom.subtitle}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* What this place offers (Amenities) */}
             <section id="amenities" className="py-8 border-b border-[#EBEBEB]">
@@ -1601,50 +1712,25 @@ export function RoomDetailPage({ room, relatedListings }: RoomDetailPageProps) {
         onOpenCurrency={() => setCurrencyOpen(true)}
       />
 
-      {/* Fullscreen Photo Lightbox */}
-      {lightboxIndex !== null && (
-        <div className="fixed inset-0 z-50 bg-black/95 flex flex-col">
-          <div className="flex items-center justify-between px-6 py-4 text-white">
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(null)}
-              className="inline-flex items-center gap-2 text-[14px] font-medium hover:underline cursor-pointer"
-            >
-              <CloseIcon className="w-4 h-4" />
-              <span>Close</span>
-            </button>
-            <span className="text-[14px]">
-              {lightboxIndex + 1} / {room.photos.length}
-            </span>
-            <span className="w-16" />
-          </div>
-          <div className="flex-1 flex items-center justify-center relative px-12 pb-8">
-            <button
-              type="button"
-              onClick={() =>
-                setLightboxIndex((lightboxIndex - 1 + room.photos.length) % room.photos.length)
-              }
-              aria-label="Previous photo"
-              className="absolute left-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-            <img
-              src={room.photos[lightboxIndex]}
-              alt={`${room.fullTitle} photo ${lightboxIndex + 1}`}
-              className="max-h-[78vh] max-w-full rounded-[12px] object-contain"
-            />
-            <button
-              type="button"
-              onClick={() => setLightboxIndex((lightboxIndex + 1) % room.photos.length)}
-              aria-label="Next photo"
-              className="absolute right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Authentic Airbnb Room-by-Room Photo Tour Modal */}
+      <PhotoTourModal
+        open={lightboxIndex !== null}
+        initialPhotoUrl={
+          lightboxIndex !== null ? (room.photos[lightboxIndex] ?? null) : null
+        }
+        initialRoomId={tourInitialRoomId}
+        roomTitle={room.fullTitle}
+        photos={room.photos}
+        photoTour={room.photoTour}
+        saved={saved}
+        copied={shareCopied}
+        onShare={handleShare}
+        onToggleSave={() => toggleWishlist(room)}
+        onClose={() => {
+          setLightboxIndex(null);
+          setTourInitialRoomId(null);
+        }}
+      />
 
       {/* Amenities Modal */}
       {amenitiesModalOpen && (

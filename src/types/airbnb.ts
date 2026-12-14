@@ -112,6 +112,23 @@ export interface RoomHighlight {
   subtitle: string;
 }
 
+export interface PhotoTourItem {
+  url: string;
+  caption?: string;
+}
+
+export interface PhotoTourRoom {
+  id: string;
+  name: string;
+  items: PhotoTourItem[];
+}
+
+export interface SleepingRoomCard {
+  name: string;
+  image: string;
+  subtitle?: string;
+}
+
 export interface RoomDetail extends ListingItem {
   sectionId: string;
   sectionHeading: string;
@@ -128,9 +145,12 @@ export interface RoomDetail extends ListingItem {
   hostName: string;
   hostInitials: string;
   hostColor: string;
+  hostAvatar?: string;
   hostYears: number;
   isSuperhost: boolean;
   photos: string[];
+  photoTour?: PhotoTourRoom[];
+  sleepingRooms?: SleepingRoomCard[];
   highlights: RoomHighlight[];
   description: string[];
   amenities: string[];

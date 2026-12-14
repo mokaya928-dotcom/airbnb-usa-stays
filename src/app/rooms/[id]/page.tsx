@@ -5,6 +5,7 @@ import {
   getRelatedListings,
   getRoomById,
 } from "@/lib/airbnb/listings";
+import { getHydratedRoomById } from "@/lib/airbnb/roomTour";
 import { RoomDetailPage } from "@/components/sites/airbnb/RoomDetailPage";
 
 export const dynamicParams = true;
@@ -36,7 +37,7 @@ export default async function RoomPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const room = getRoomById(id);
+  const room = await getHydratedRoomById(id);
   if (!room) {
     notFound();
   }
